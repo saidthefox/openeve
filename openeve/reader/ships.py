@@ -7,6 +7,7 @@ import difflib
 import json
 import os
 import re
+import time
 from collections import Counter
 
 from .. import platform as vision
@@ -22,6 +23,8 @@ TITLES = {"overview": re.compile(r"^\W*overview\b", re.I), "dscan": re.compile(r
 SIZE = {"overview": (1100, 900), "dscan": (700, 700)}        # how far right and down of its title a window is read (points)
 _EDGE = " \t,;:.|-[](){}"
 LAST = {}            # the first rows of each window as last read, for the debug log
+WHOLE_EVERY = 30     # seconds between reads of a whole window; in between only its Type column is read
+_STRIP = {}          # (window, where its title is, picture size) -> (when the whole was read, the column's strip, the window's rect)
 
 
 def is_capital(name):
@@ -120,6 +123,20 @@ def read(img, box, key):
     x, y, scale = box
     w, h = SIZE[key]
     x0, y0 = max(0, int(x - 16 * scale)), max(0, int(y - 6 * scale))
+    # Once the column is known, only that strip of the window is read: a narrow picture, and one
+    # that stays the same while the distances beside it tick over, so most looks need no reading at
+    # all. The whole window is read again every WHOLE_EVERY seconds, to see that it is still there.
+    memo = _STRIP.get((key, round(x), round(y), img.size))
+    if memo and time.time() - memo[0] < WHOLE_EVERY:
+        seen, low = Counter(), memo[1][1]
+        strip = img.crop(memo[1])
+        for text, b, _segs in vision.read_lines(strip, min_height=0, pieces=True):
+            name = match(text.split("\t")[0])
+            if name:
+                seen[name] += 1
+                low = max(low, memo[1][1] + (b[1] + b[3]) * strip.height)
+        rx, ry, rw, _rh = memo[2]
+        return seen, (rx, ry, rw, max(low - ry, 0.05 * h * scale)), ""
     crop = img.crop((x0, y0, min(img.width, int(x + w * scale)), min(img.height, int(y + h * scale))))
     rows = vision.read_lines(crop, min_height=0, pieces=True)
     if not any(TITLES[key].search(seg) for t, _b, _s in rows[:4] for seg in t.split("\t")):
@@ -148,4 +165,10 @@ def read(img, box, key):
                 seen[name] += 1
                 low = max(low, b[1] + b[3])
                 break
+    under = rows[max(0, head)][1][1] + rows[max(0, head)][1][3]              # the header's lower edge
+    sx0 = max(0, int(x0 + tx * crop.width - 6 * scale))
+    sx1 = min(img.width, int(x0 + nx * crop.width - 4 * scale) if nx < 1.0 else int(sx0 + 280 * scale))
+    if sx1 - sx0 > 40 * scale:
+        whole = rect(low)
+        _STRIP[(key, round(x), round(y), img.size)] = (time.time(), (sx0, int(y0 + under * crop.height), sx1, y0 + crop.height), whole)
     return seen, rect(low), ""

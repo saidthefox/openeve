@@ -413,6 +413,7 @@ def main(where, emit, stop):
     kboxes, klast, ksaid = {}, {}, {}        # the Overview and Directional Scanner per client / hulls read last / last told
     box_file = paths.BOXES_WATCH
     tallied = time.time()
+    beat, shown_before = 0, {}
 
     def read_here(who, here, system, at):
         """A system name read off a client's screen. Said when two reads in a row agree and it is news,
@@ -426,10 +427,15 @@ def main(where, emit, stop):
             emit({"kind": "here", "character": who, "system": here})
 
     def quick_look():
-        """Only the system heading of each client, where the Route box was last found: one small read."""
+        """Only the system heading, where the Route box was last found: one small read. Of the client in
+        front when one is (that is the one being flown); of every client when none is."""
         here_now = where()
-        for win in vision.eve_windows():
+        wins = vision.eve_windows()
+        flown = front if any(w["title"] == "EVE - " + str(front) for w in wins) else None
+        for win in wins:
             who = win["title"][6:] if win["title"].startswith("EVE - ") else ""
+            if flown and who != flown:
+                continue
             system, rbox = here_now.get(who) or "", rboxes.get(win["id"])
             if not who or not system or not rbox or not rbox[0]:
                 continue
@@ -454,11 +460,18 @@ def main(where, emit, stop):
         if now_front != front:                # the recorder credits what is copied to this character
             front = now_front
             emit({"kind": "front", "character": front})
-        for win in vision.eve_windows():
+        beat += 1
+        wins = vision.eve_windows()
+        flown = front if any(w["title"] == "EVE - " + str(front) for w in wins) else None
+        for win in wins:
             who = win["title"][6:] if win["title"].startswith("EVE - ") else ""
             system = here_now.get(who) or ""
             s = systems.get(system)
             if not who or not system:
+                continue
+            if flown and who != flown and beat % 2:
+                if who in shown_before:       # a client in the background is looked at every other time
+                    shown[who] = shown_before[who]
                 continue
             img, how = vision.grab_window(win)
             if img is None:
@@ -652,6 +665,7 @@ def main(where, emit, stop):
                   + f" | all {sum(v[0] for v in common.COUNT.values())}/{sum(v[1] for v in common.COUNT.values())}"})
             common.COUNT.clear()
         write_boxes(box_file, shown)
+        shown_before = shown
         # Until the next full look: quick looks at the heading. A look that ran long leaves no time for them.
         looked = False
         while True:

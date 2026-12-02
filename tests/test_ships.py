@@ -35,6 +35,7 @@ def window(monkeypatch, rows):
     read = [("\t".join(t for t, _x, _w in row), (row[0][1], i * step, 0.9, step / 2), [[x, i * step, w, step / 2] for _t, x, w in row])
             for i, row in enumerate(rows)]
     monkeypatch.setattr(ships.vision, "read_lines", lambda img, *a, **k: read)
+    monkeypatch.setattr(ships, "_STRIP", {})          # each test starts with nothing remembered about a window
     return Image.new("RGB", (640, 900))
 
 
@@ -121,3 +122,37 @@ def test_a_header_read_as_tupe_is_still_the_type_column(monkeypatch):
         [("12 km", 0.08, 0.08), ("Nyx Lover", 0.22, 0.18), ("Loki", 0.42, 0.05)],
     ])
     assert dict(ships.read(img, (10, 10, 1), "overview")[0]) == {"Loki": 1}
+
+
+def test_after_the_first_look_only_the_type_column_is_read(monkeypatch):
+    """The distances beside it tick over every second; the hulls do not. The strip is a small
+    picture that stays the same, so most looks cost nothing."""
+    whole = [
+        [("Overview (default)", 0.02, 0.3)],
+        [("Distance", 0.06, 0.1), ("Name", 0.22, 0.06), ("Type", 0.60, 0.06), ("Tag", 0.85, 0.04)],
+        [("12 km", 0.08, 0.08), ("Somebody", 0.22, 0.2), ("Revelation", 0.60, 0.14)],
+        [("14 km", 0.08, 0.08), ("Nyx Lover", 0.22, 0.15), ("Loki", 0.60, 0.06)],
+    ]
+    sizes = []
+
+    def read_lines(img, *a, **k):
+        sizes.append(img.size)
+        if img.width > 400:                          # the whole window
+            step = 1 / (len(whole) + 2)
+            return [("\t".join(t for t, _x, _w in row), (row[0][1], i * step, 0.9, step / 2), [[x, i * step, w, step / 2] for _t, x, w in row])
+                    for i, row in enumerate(whole)]
+        return [("Revelation", (0.03, 0.1, 0.5, 0.05), [[0.03, 0.1, 0.5, 0.05]]),       # the strip: what stands in the column
+                ("Loki", (0.03, 0.2, 0.2, 0.05), [[0.03, 0.2, 0.2, 0.05]]),
+                ("Loki", (0.03, 0.3, 0.2, 0.05), [[0.03, 0.3, 0.2, 0.05]])]              # one more came on grid
+
+    monkeypatch.setattr(ships.vision, "read_lines", read_lines)
+    monkeypatch.setattr(ships, "_STRIP", {})
+    img = Image.new("RGB", (700, 900))
+    first = ships.read(img, (10, 10, 1), "overview")
+    assert dict(first[0]) == {"Revelation": 1, "Loki": 1} and sizes[-1][0] > 400
+    second = ships.read(img, (10, 10, 1), "overview")
+    assert dict(second[0]) == {"Revelation": 1, "Loki": 2} and second[2] == ""
+    assert sizes[-1][0] < 200 and sizes[-1][1] < sizes[0][1]                             # a narrow strip below the header
+    monkeypatch.setattr(ships, "WHOLE_EVERY", 0)                                         # time for the whole window again
+    ships.read(img, (10, 10, 1), "overview")
+    assert sizes[-1][0] > 400
