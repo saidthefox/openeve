@@ -302,6 +302,7 @@ def _tiles(W, H):
     return [((x0, y0, x1, y1), (ox0, oy0, ox1, oy1)) for x0, x1, ox0, ox1 in cuts(W) for y0, y1, oy0, oy1 in cuts(H)]
 
 
+@common.remembered
 def read_lines(img, min_height=900, pieces=False):
     """The Windows reader gives words with their boxes; common.rows joins the words of one screen
     row and puts a tab where a wide gap marks the next column, as on macOS.

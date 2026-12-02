@@ -1,6 +1,9 @@
 """What every operating system's backend shares: turning a text reader's scattered pieces into screen
 rows, and choosing which client window to read."""
-from PIL import Image
+import time
+import zlib
+
+from PIL import Image, ImageChops
 
 EVE_TITLE = "EVE - "          # a logged-in client's window is titled "EVE - <character>"
 
@@ -29,6 +32,50 @@ def pick(wins, character=None):
     if character and not wins[0]["named"] and len(wins) > 1:
         return None, "window_not_found"
     return wins[0], None
+
+
+REMEMBER_FOR = 60       # seconds a reading is reused for a picture that still looks the same
+_read = {}              # (size, min_height, mark) -> (when read, rows with their pieces)
+
+
+def mark(img):
+    """A number that stays the same while the text in a picture stays the same. Only what is bright
+    counts (letters are; the dark panel behind them, with space showing faintly through, is not),
+    so a drifting background does not make a new picture of the same words."""
+    r, g, b = img.convert("RGB").split()
+    bright = ImageChops.lighter(ImageChops.lighter(r, g), b).point(_BRIGHT).convert("1")
+    return zlib.crc32(bright.tobytes())
+
+
+_BRIGHT = [255 if v > 120 else 0 for v in range(256)]
+
+
+def remembered(read):
+    """Wrap a platform's read_lines: a picture whose bright parts are exactly those of one read in
+    the last minute gets that reading back without being read again. Reading is by far the most
+    costly thing the program does, and most of what it looks at (an overview, a scanner, the route)
+    stays the same from one look to the next."""
+    def read_lines(img, min_height=900, pieces=False):
+        now = time.monotonic()
+        try:
+            key = (img.size, min_height, mark(img))
+        except Exception:
+            return read(img, min_height, pieces)
+        hit = _read.get(key)
+        if hit and now - hit[0] < REMEMBER_FOR:
+            rows = hit[1]
+        else:
+            rows = read(img, min_height, True)
+            if len(_read) > 200:
+                for k in [k for k, v in _read.items() if now - v[0] >= REMEMBER_FOR]:
+                    _read.pop(k, None)
+                if len(_read) > 200:
+                    _read.clear()
+            _read[key] = (now, rows)
+        return [(t, b, [list(s) for s in segs]) for t, b, segs in rows] if pieces else [(t, b) for t, b, _s in rows]
+    read_lines.__doc__ = read.__doc__
+    read_lines.direct = read            # the reader itself, every time (the memory test wants that)
+    return read_lines
 
 
 def flat(img):

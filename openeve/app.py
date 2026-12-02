@@ -27,6 +27,7 @@ import signal
 import sys
 import threading
 import time
+import zlib
 from dataclasses import dataclass
 
 # QtWebEngine has to be imported before the QApplication exists, or it cannot set up its graphics.
@@ -879,6 +880,7 @@ class PreviewFeed(QObject):
         self.width = THUMB_W
         self._stop = threading.Event()
         self._said = ""
+        self._shown: dict[str, tuple] = {}      # character -> (what its last picture was, when it was sent)
         threading.Thread(target=self._run, daemon=True, name="previews").start()
 
     def stop(self):
@@ -915,8 +917,15 @@ class PreviewFeed(QObject):
             img = plat.small_picture(w, round(self.width * 2))      # twice the width: sharp on a Retina screen, and when grown
             if img is None:
                 continue
-            img = img.convert("RGB")
-            self.frame.emit(name, QImage(img.tobytes(), img.width, img.height, img.width * 3, QImage.Format_RGB888).copy())
+            data = img.convert("RGB").tobytes()
+            # a client that shows the same as a moment ago is not drawn again (said once every two
+            # seconds all the same, for a preview that was only just made)
+            sig, now = zlib.crc32(data), time.monotonic()
+            was = self._shown.get(name)
+            if was and was[0] == sig and now - was[1] < 2:
+                continue
+            self._shown[name] = (sig, now)
+            self.frame.emit(name, QImage(data, img.width, img.height, img.width * 3, QImage.Format_RGB888).copy())
 
 
 class Previews(QObject):

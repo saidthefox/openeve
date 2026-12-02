@@ -53,13 +53,15 @@ def test_reading_a_window_sized_picture_again_and_again_keeps_no_memory():
                 fill=(235, 235, 235))
     got = {}
 
+    read = getattr(plat.read_lines, "direct", plat.read_lines)     # the reader itself: a remembered reading would not read
+
     def run():                                     # on a thread of its own, as the watcher is
         try:
             for _ in range(3):                     # the reader loads its models on the first reads
-                plat.read_lines(img)
+                read(img)
             got["before"] = memory_mb()
             for _ in range(READS):
-                plat.read_lines(img)
+                read(img)
             got["after"] = memory_mb()
         except Exception as e:
             got["error"] = e

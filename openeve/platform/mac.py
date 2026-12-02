@@ -113,19 +113,30 @@ def pool():
 
 def small_picture(win, width=240):
     """A small picture of one client for a preview, about `width` pixels wide, or None. Taken at the
-    screen's nominal size, not its full Retina size: a quarter of the pixels to copy."""
+    screen's nominal size, not its full Retina size, and made small by the system itself: only the
+    small picture's bytes are copied out (shrinking the full one here cost forty times as much)."""
     import objc
     with objc.autorelease_pool():       # called from a thread of our own, which has no pool
         cg = Quartz.CGWindowListCreateImage(Quartz.CGRectNull, Quartz.kCGWindowListOptionIncludingWindow, win["id"],
                                             Quartz.kCGWindowImageBoundsIgnoreFraming | Quartz.kCGWindowImageNominalResolution)
         if not cg:
             return None
-        w, h, row = Quartz.CGImageGetWidth(cg), Quartz.CGImageGetHeight(cg), Quartz.CGImageGetBytesPerRow(cg)
-        data = bytes(Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(cg)))
-    if w < 50 or h < 50 or len(data) < row * h:
+        w, h = Quartz.CGImageGetWidth(cg), Quartz.CGImageGetHeight(cg)
+        if w < 50 or h < 50:
+            return None
+        tw, th = int(width), max(1, round(h * width / w))
+        ctx = Quartz.CGBitmapContextCreate(None, tw, th, 8, tw * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
+                                           Quartz.kCGImageAlphaNoneSkipFirst | Quartz.kCGBitmapByteOrder32Little)
+        if ctx is None:
+            return None
+        Quartz.CGContextSetInterpolationQuality(ctx, Quartz.kCGInterpolationMedium)
+        Quartz.CGContextDrawImage(ctx, Quartz.CGRectMake(0, 0, tw, th), cg)
+        small = Quartz.CGBitmapContextCreateImage(ctx)
+        row = Quartz.CGImageGetBytesPerRow(small)
+        data = bytes(Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(small)))
+    if len(data) < row * th:
         return None
-    img = Image.frombuffer("RGB", (w, h), data, "raw", "BGRX", row, 1)
-    return img.resize((int(width), max(1, round(h * width / w))), Image.BILINEAR)
+    return Image.frombuffer("RGB", (tw, th), data, "raw", "BGRX", row, 1)
 
 
 def focus_window(win):
@@ -153,6 +164,7 @@ def _cgimage(img):
                                 Quartz.kCGRenderingIntentDefault)
 
 
+@common.remembered
 def read_lines(img, min_height=900, pieces=False):
     img = common.upscale(img, min_height)
     out = []

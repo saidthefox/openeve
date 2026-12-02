@@ -96,7 +96,7 @@ def test_two_threads_can_read_at_once():
     def read():
         try:
             for _ in range(5):
-                texts.append(" ".join(t for t, _ in plat.read_lines(img)))
+                texts.append(" ".join(t for t, _ in getattr(plat.read_lines, "direct", plat.read_lines)(img)))
         except Exception as e:
             failed.append(f"{type(e).__name__}: {e}")
 
@@ -134,3 +134,33 @@ def test_timer_with_its_clock_time(px):
     except RuntimeError as e:
         pytest.skip(str(e))
     assert got == ("2026", "11", "27", "04", "59", "27")
+
+
+def test_a_picture_that_still_says_the_same_is_not_read_again():
+    """Reading is the costly part, and most windows look the same from one look to the next."""
+    from openeve.platform import common
+    calls = []
+
+    def reader(img, min_height=900, pieces=False):
+        calls.append(img.size)
+        return [("Overview", (0.1, 0.1, 0.3, 0.05), [[0.1, 0.1, 0.3, 0.05]])]
+
+    read = common.remembered(reader)
+    img = Image.new("RGB", (400, 200), (10, 12, 16))
+    ImageDraw.Draw(img).text((20, 20), "Revelation  12 km", fill=(235, 235, 235))
+    assert read(img, 0) == [("Overview", (0.1, 0.1, 0.3, 0.05))] and len(calls) == 1
+    assert read(img.copy(), 0, pieces=True)[0][2] == [[0.1, 0.1, 0.3, 0.05]] and len(calls) == 1     # the same words: remembered
+    drift = img.copy()
+    ImageDraw.Draw(drift).rectangle((200, 100, 390, 190), fill=(60, 40, 30))     # space showing through, dimly: still the same words
+    read(drift, 0)
+    assert len(calls) == 1
+    other = img.copy()
+    ImageDraw.Draw(other).text((20, 60), "Nyx  40 km", fill=(235, 235, 235))     # a new row: read again
+    read(other, 0)
+    assert len(calls) == 2
+    red = img.copy()
+    ImageDraw.Draw(red).text((20, 90), "0.1", fill=(200, 30, 0))                  # dark red text counts as text too
+    read(red, 0)
+    assert len(calls) == 3
+    read(img, 900)                                                               # asked for differently: its own reading
+    assert len(calls) == 4
