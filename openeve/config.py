@@ -1,6 +1,6 @@
 """Settings: one small JSON file (paths.CONFIG_FILE).
 
-  hub           optional: address of a private server of your own, for the pilots and log panels
+  hub           optional: address of a private server of your own, for the pilots panel
   token         HUD upload token (events, tags)
   survey_token  upload token for customs-office reads; without it offices are read but not uploaded
   public_url    address of the public record (OpenEVE); empty = nothing is shared, nothing public shown

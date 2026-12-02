@@ -847,7 +847,7 @@ const pages = {
 // The program may hand a panel a few lines that came from a service the user runs themselves (see docs/plugins.md).
 // They never come from or go to the public record: the program fetched them over the user's own connection and
 // gives them to the page, which shows them in a marked slot. Plain text only, a few lines, a few tones.
-let extra = { system: null, lines: {}, ships: null };
+let extra = { system: null, lines: {}, ships: null, log: null };
 const TONES = ['plain', 'good', 'warn', 'danger'];
 function drawExtra() {
   if (!PART) return;
@@ -906,7 +906,21 @@ function shipsNode() {
   return out;
 }
 
+// Log: what the program noticed for this pilot (systems entered, Local chat, who shot at them, timers read).
+// Like Ships it comes from the program on this computer and goes nowhere.
+let logShown = null;
+function logNode() {
+  const rows = extra.log;
+  if (!Array.isArray(rows)) return h('div', { class: 'logpart' }, h('p', { class: 'dim' }, 'Waiting for the program.'));
+  if (!rows.length) return h('div', { class: 'logpart' }, h('p', { class: 'dim' }, 'Nothing yet. Systems you enter, Local chat, attacks and timers show here, on this computer only.'));
+  const hhmm = t => new Date(t * 1000).toISOString().slice(11, 16);
+  const tone = { combat: 'lg-danger', capital: 'lg-danger', wormhole: 'lg-good', timer: 'lg-warn', local_chat: 'lg-chat' };
+  return h('div', { class: 'logpart' }, rows.slice(0, 60).map(r => h('div', { class: tone[r.kind] || null, title: String(r.text) },
+    h('span', { class: 'dim t' }, hhmm(Number(r.at) || 0)), ' ', String(r.text))));
+}
+
 const parts = {
+  async log() { logShown = JSON.stringify(extra.log); return { node: logNode() }; },
   async ships() { shipsShown = JSON.stringify(extra.ships); return { node: shipsNode() }; },
   async system(r) {
     const d = await getSystem(r.system);
@@ -1068,7 +1082,8 @@ window.OpenEVE = {
   // The program hands over lines from the user's own plugins: {system, lines: {<part>: [{text, tone}]}}.
   setExtra(v) {
     extra = v && typeof v === 'object' ? { system: v.system == null ? null : String(v.system), lines: v.lines && typeof v.lines === 'object' ? v.lines : {},
-      ships: v.ships && typeof v.ships === 'object' ? v.ships : null } : { system: null, lines: {}, ships: null };
+      ships: v.ships && typeof v.ships === 'object' ? v.ships : null, log: Array.isArray(v.log) ? v.log : null } : { system: null, lines: {}, ships: null, log: null };
+    if (PART && route.part === 'log') { const s = JSON.stringify(extra.log); if (s !== logShown) { logShown = s; view.replaceChildren(logNode()); } }
     if (PART && route.part === 'ships') { const s = JSON.stringify(extra.ships); if (s !== shipsShown) { shipsShown = s; view.replaceChildren(shipsNode()); } }
     drawExtra();
   },

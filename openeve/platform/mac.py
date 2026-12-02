@@ -199,11 +199,24 @@ def clipboard_text():
         return ""
 
 
+def capture_ready():
+    """May this program take pictures of other windows? Asks nothing."""
+    return bool(Quartz.CGPreflightScreenCaptureAccess())
+
+
 def capture_allowed():
-    if Quartz.CGPreflightScreenCaptureAccess():
+    if capture_ready():
         return True
-    Quartz.CGRequestScreenCaptureAccess()        # makes macOS list the app under Screen Recording
+    Quartz.CGRequestScreenCaptureAccess()        # macOS asks the user (the first time), and lists the app under Screen Recording
     return False
+
+
+def open_capture_settings():
+    """Open System Settings at Privacy & Security > Screen Recording."""
+    try:
+        subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"])
+    except OSError:
+        pass
 
 
 def eve_logs_dir():

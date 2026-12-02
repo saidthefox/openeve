@@ -17,11 +17,13 @@ def test_page_address():
     config.save(hub="", token="", public_url="https://open.example.org")
     assert app.part_url("pilots", "Test Pilot", "Keba") is None          # pilot names need a private server
     assert bytes(app.part_url("thera", "Test Pilot", "Keba", "Jita").toEncoded()).decode() == "https://open.example.org/?part=thera&system=Keba&dest=Jita"
+    assert app.part_url("log", "Test Pilot", "Keba").toString() == "https://open.example.org/?part=log&system=Keba"   # the log needs no server of your own
     config.save(hub="https://hud.example.com", token="t")
     assert "hud.example.com/hud?part=offices" in app.part_url("offices", "Test Pilot", "Keba").toString()   # a private server keeps its own pages
     assert app.part_url("system", "Test Pilot", "Keba").toString() == "https://open.example.org/?part=system&system=Keba"   # but the system panel is the same for everyone
     config.save(hub="https://hud.example.com", token="t", public_url="")
     assert "hud.example.com/hud?part=system" in app.part_url("system", "Test Pilot", "Keba").toString()    # no public record set: the private page
+    assert "hud.example.com/hud?part=log" in app.part_url("log", "Test Pilot", "Keba").toString()          # ... and the private server's log
     config.save(hub="https://hud.example.com", token="t", public_url="https://open.example.org")
     assert app.part_url("map", "Test Pilot", "Keba").toString().startswith("https://open.example.org/")
     config.save(hub="", token="", public_url="")
@@ -149,4 +151,26 @@ def test_previews_show_the_other_clients_and_bring_one_to_the_front(monkeypatch,
     p.on_state("A", three)
     assert p.thumbs == {}                                   # and none while the HUD is on no client
     p.stop()
+    qapp.processEvents()
+
+
+def test_the_screen_recording_window_names_both_steps(monkeypatch):
+    """macOS, first start: the program asked for nothing and showed nothing, so a new user sat in
+    front of a program that could not see the game."""
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+    qapp = QApplication.instance() or QApplication([])
+    opened, quit_ = [], []
+    monkeypatch.setattr(app.plat, "open_capture_settings", lambda: opened.append(1), raising=False)
+    hud = type("H", (), {"quit": lambda self: quit_.append(1)})()
+    monkeypatch.setattr(app, "app_bundle", lambda: "")           # nothing is started again from a test
+    d = app.ScreenAccessDialog(hud)
+    text = d.findChild(QLabel).text()
+    assert "Screen" in text and "Restart OpenEVE" in text
+    buttons = {b.text(): b for b in d.findChildren(QPushButton)}
+    assert set(buttons) == {"Open System Settings", "Restart OpenEVE", "Later"}
+    buttons["Open System Settings"].click()
+    buttons["Restart OpenEVE"].click()
+    assert opened == [1] and quit_ == [1]
+    assert isinstance(app.plat.capture_ready(), bool)
+    d.deleteLater()
     qapp.processEvents()

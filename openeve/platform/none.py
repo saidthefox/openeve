@@ -61,6 +61,14 @@ def clipboard_text():
     return ""
 
 
+def capture_ready():
+    return False
+
+
+def open_capture_settings():
+    pass
+
+
 def capture_allowed():
     return False
 

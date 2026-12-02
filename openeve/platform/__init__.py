@@ -17,6 +17,8 @@ one, reading the text in a picture, and the clipboard. One module per system, sa
   clipboard_count()           -> a number that changes whenever something is copied
   clipboard_text()            -> the text on the clipboard, or ""
   capture_allowed()           -> may this program take pictures of other windows (asks, on macOS)
+  capture_ready()             -> the same, without asking
+  open_capture_settings()     -> macOS: open the settings page where the user allows it
   eve_logs_dir()              -> EVE's logs folder
   NAME                        -> "mac" | "windows" | "none"
 

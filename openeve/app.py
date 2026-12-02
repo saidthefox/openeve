@@ -63,8 +63,9 @@ PARTS = [
     ("chain", "WORMHOLE CHAIN", (360, 260)),
     ("ships", "SHIPS", (340, 220)),
 ]
-HUB_ONLY = ("pilots", "log")        # these come from a private server: they hold pilot names
-PUBLIC_ONLY = ("map", "chain", "ships")             # these exist only as pages of the public record
+HUB_ONLY = ("pilots",)              # this comes from a private server: it looks pilots up
+PUBLIC_ONLY = ("map", "chain", "ships", "log")      # these exist only as pages of the public record (ships and log
+                                                    # are filled in by this program: the record is told nothing)
 SAME_FOR_ALL = ("system",)                 # shown from the public record wherever it is set, private server or not:
                                            # every program shows the same system panel
 BAR = 18                    # height of the drag strip
@@ -236,12 +237,12 @@ def ship_summary(now: dict) -> list:
 
 def part_url(key: str, character: str, system: str = "", dest: str = "") -> QUrl | None:
     """The page for one part: from the public record, or from a private server. None when the part
-    has no page in this setup (pilots and log need a private server; the map needs the public one)."""
+    has no page in this setup (pilots needs a private server; the map needs the public one)."""
     cfg = config.load()
     public = str(cfg.get("public_url") or "").strip().rstrip("/")
     if key in PUBLIC_ONLY or (key in SAME_FOR_ALL and public) or (config.panel_source() == "public" and key not in HUB_ONLY):
         if not public:
-            return None
+            return hud_url(part=key, character=character) if key == "log" and config.panel_source() != "public" else None
         q = "?part=%s&system=%s" % (key, encode(system))
         if dest:
             q += "&dest=" + encode(dest)
@@ -1302,6 +1303,52 @@ class DetachedPanel(QWidget):
         event.accept()
 
 
+def app_bundle() -> str:
+    """The .app this program runs from on macOS, or "" (run from source, or another system)."""
+    exe = os.path.realpath(sys.executable)
+    cut = exe.find(".app/Contents/MacOS/")
+    return exe[:cut + 4] if cut > 0 else ""
+
+
+class ScreenAccessDialog(QDialog):
+    """macOS, first start: the program can do nothing until the user allows Screen Recording, and
+    macOS only lets a restarted program use it. Says so, asks, and offers both steps as buttons."""
+
+    def __init__(self, hud: "Hud"):
+        super().__init__()
+        self.hud = hud
+        self.setWindowTitle("OpenEVE needs Screen Recording")
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        box = QVBoxLayout(self)
+        text = QLabel(
+            "<b>Allow OpenEVE to see your EVE windows</b><br><br>"
+            "OpenEVE reads the picture of the game window: which character is in it, the system, "
+            "the lists you have open. macOS calls that Screen Recording and asks you first.<br><br>"
+            "1. Open System Settings &rsaquo; Privacy &amp; Security &rsaquo; Screen &amp; System Audio Recording "
+            "and switch OpenEVE on.<br>"
+            "2. Restart OpenEVE. macOS only lets a restarted program use it.<br><br>"
+            "Nothing is recorded or sent as a picture. It is read as text on this computer.", self)
+        text.setWordWrap(True)
+        text.setMinimumWidth(420)
+        box.addWidget(text)
+        row = QHBoxLayout()
+        for label, act in (("Open System Settings", plat.open_capture_settings), ("Restart OpenEVE", self.restart),
+                           ("Later", self.close)):
+            b = QPushButton(label, self)
+            b.clicked.connect(lambda _=False, act=act: act())
+            row.addWidget(b)
+        box.addLayout(row)
+
+    def restart(self):
+        bundle = app_bundle()
+        if bundle:                      # opened again once this one has gone
+            import subprocess
+            subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; open "$1"',
+                              str(os.getpid()), bundle], start_new_session=True)
+        self.hud.quit()
+
+
 class SettingsDialog(QDialog):
     """Where the server is and the tokens it gave. Anyone but the author needs this to start at all."""
 
@@ -1322,7 +1369,7 @@ class SettingsDialog(QDialog):
         self.public = QLineEdit(str(cfg.get("public_url") or ""), self)
         self.public.setPlaceholderText("empty = share nothing, show nothing public")
         form.addRow("Public record", self.public)
-        form.addRow(QLabel("A private server is optional. It adds the pilots and log panels.", self))
+        form.addRow(QLabel("A private server is optional. It adds the pilots panel.", self))
         form.addRow("Private server", self.hub)
         form.addRow("HUD token", self.token)
         form.addRow("Survey token", self.survey)
@@ -1711,11 +1758,12 @@ class Hud(QObject):
         # ...and so does what this program read of the ships around the pilot: also for this screen only
         lines = dict(self._extra[1]) if self._extra[0] == system else {}
         own, ships = self.ship_lines(who, system)
+        rows = self.log_rows(who)
         if own:
             lines["system"] = own + list(lines.get("system") or [])
         mine = "window.OpenEVE&&window.OpenEVE.setExtra&&window.OpenEVE.setExtra(%s)" % json.dumps(
-            {"system": system, "lines": lines, "ships": ships})
-        said = (system, dest, json.dumps(own))
+            {"system": system, "lines": lines, "ships": ships, "log": rows})
+        said = (system, dest, json.dumps(own), rows[0]["at"] if rows else 0)
         for p in self.parts:
             if not is_public(p.web._url):
                 continue
@@ -1725,6 +1773,15 @@ class Hud(QObject):
             self._told[p.key] = (said, now)
             p.web.page().runJavaScript(call)
             p.web.page().runJavaScript(mine)
+
+    def log_rows(self, who: str) -> list:
+        """The Log panel's rows for a character: what this program noticed, newest first. They are
+        handed to the page on this screen and go nowhere else."""
+        rec = getattr(self.recorder, "recorder", None)
+        try:
+            return rec.log_rows(who) if rec else []
+        except Exception:               # the recorder's own thread is changing them: next time
+            return []
 
     def ship_lines(self, who: str, system: str):
         """What to say in the System panel about the ships around the pilot, and the fuller picture
@@ -2146,6 +2203,11 @@ def main(argv=None) -> int:
     app.setQuitOnLastWindowClosed(False)
     hud = Hud(app)
     hud.start()
+    if MAC and plat and not plat.capture_ready():
+        log.info("Screen Recording is not allowed yet: asking")
+        plat.capture_allowed()              # macOS shows its own question, the first time
+        hud.screen_ask = ScreenAccessDialog(hud)
+        hud.screen_ask.show()
     for name in ("SIGINT", "SIGTERM"):      # Windows has no real SIGTERM; setting the handler is harmless
         try:
             signal.signal(getattr(signal, name), lambda *_: hud.quit())

@@ -252,6 +252,12 @@ html.part .syspart p { margin: 0 0 3px; }
 html.part .shippart p { margin: 0 0 3px; }
 html.part .shippart table.seen { width: 100%; border-collapse: collapse; margin-top: 4px; }
 html.part .shippart table.seen td { padding: 1px 6px 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; border: 0; }
+html.part .logpart > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.part .logpart .t { font-variant-numeric: tabular-nums; }
+html.part .logpart .lg-danger { color: #ef5b50; }
+html.part .logpart .lg-warn { color: #e0a63c; }
+html.part .logpart .lg-good { color: #3ecf6a; }
+html.part .logpart .lg-chat { color: #9aa7b4; }
 html.part .mine { margin: 1px 0 3px; color: #c9d2dc; }
 html.part .mine > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.part .mine .tone-good { color: #3ecf6a; }

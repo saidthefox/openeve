@@ -51,6 +51,7 @@ SHIPS_FRESH = 45           # seconds a read of the Overview or the Directional S
 SHIPS_SAME = 900           # seconds within which a hull seen again in a system is the same sighting
 SHIPS_KEPT = 400           # sightings kept in the list of hulls seen
 MIXED = ("08", "0O", "0D", "0Q", "OQ", "OD", "5S", "1I", "6G", "8B", "2Z", "38", "69", "UV", "CG")
+LOG_KEPT = 300             # rows of the Log panel kept, in memory only: they are for this screen and go nowhere
 GONE_READS = 3             # reads in a row a signature must be missing from its place before it is reported gone
 GONE_AGAIN = 12            # ... and for one that was reported gone and then showed again: that report was a misreading
 INFO_KEPT = 2 * 3600        # seconds a wormhole's info is kept for a later jump through that signature
@@ -133,6 +134,33 @@ class Tail:
         return out
 
 
+def log_text(e):
+    """What the Log panel says about an event, or "" when it has nothing to say about it."""
+    kind = e.get("kind")
+    if kind == "system":
+        return f"entered {e.get('system')}" if e.get("system") else ""
+    if kind == "local_chat":
+        return f"{e.get('speaker')}: {e.get('text')}"
+    if kind == "combat":
+        other = e.get("other") or "?"
+        ship = f" ({e['ship']})" if e.get("ship") else ""
+        way = e.get("direction")
+        return f"attacked by {other}{ship}" if way == "from" else f"attacking {other}{ship}" if way == "to" else str(e.get("line") or "")
+    if kind == "timer":
+        ends = str(e.get("ends") or "")
+        return f"timer: {e.get('structure')} comes out {ends[5:16].replace('T', ' ') if len(ends) >= 16 else ends}"
+    if kind == "dest":
+        return f"route: {e.get('text')}" if e.get("text") else ""
+    if kind == "survey":
+        if e.get("note"):
+            return ""
+        n, want = e.get("read", 0), e.get("expected")
+        return f"read {n}{' of ' + str(want) if want else ''} customs offices in {e.get('system')}"
+    if kind == "paste":
+        return f"copied list read ({len((e.get('text') or '').splitlines())} lines)"
+    return ""
+
+
 class Recorder:
     def __init__(self, cfg):
         self.hub, self.token = cfg["hub"].rstrip("/"), cfg["token"]
@@ -156,6 +184,7 @@ class Recorder:
         self.sig_known = {}              # system -> signature ids believed to be there (ours and the public record's)
         self.sig_asked = set()           # systems whose signatures the public record was asked for
         self.sig_missing = {}            # system -> {signature id: reads in a row it was missing from}
+        self.journal = []                # the Log panel's rows: {at, character, kind, text}, oldest first
         self.sig_gone = set()            # (system, signature id) reported gone by this program
         self.sig_back = set()            # ... that then showed again: slow to be believed gone a second time
         self.sig_info = {}               # (system, signature id) -> (what its info window said, when)
@@ -270,14 +299,14 @@ class Recorder:
                     continue
                 self.set_where(t.listener, last["system"])
                 if not only_last_system:
-                    self.pending.append(last)
+                    self.put(last)
                     if self.screen_read:
                         self.survey_due[t.listener] = (last["system"], time.time() + SURVEY_SETTLE)
             elif not only_last_system and speaker != "EVE System":
-                self.pending.append({"at": at, "kind": "local_chat", "character": t.listener,
+                self.put({"at": at, "kind": "local_chat", "character": t.listener,
                                      "speaker": speaker, "text": text.strip()[:400]})
         if only_last_system and last:
-            self.pending.append(last)
+            self.put(last)
             if self.screen_read and time.time() - os.path.getmtime(t.path) < 1800:
                 # started mid-session: read the system the character is sitting in
                 self.survey_due[t.listener] = (last["system"], time.time() + SURVEY_SETTLE)
@@ -319,7 +348,7 @@ class Recorder:
             if now - self.combat_seen.get(key, 0) < COMBAT_EVERY:
                 continue
             self.combat_seen[key] = now
-            self.pending.append({"at": iso(*m.group(1, 2, 3, 4)), "kind": "combat", "character": t.listener,
+            self.put({"at": iso(*m.group(1, 2, 3, 4)), "kind": "combat", "character": t.listener,
                                  "direction": direction, "other": other, "ship": ship, "line": plain[:300]})
 
     # ---- screen read of the customs-office list (the surveyor does the looking)
@@ -365,7 +394,7 @@ class Recorder:
             shared = share.offer(share.from_read(system, res))
             if shared:
                 log(f"shared {shared} sightings of {system} with the public record")
-            self.pending.append({"at": now_iso(), "kind": "survey", "character": char, "system": system,
+            self.put({"at": now_iso(), "kind": "survey", "character": char, "system": system,
                                  "read": res.get("read", 0), "expected": res.get("expected"),
                                  "missing": res.get("missing") or [], "changes": res.get("changes") or [],
                                  "note": note or "", "structures": res.get("structures") or []})
@@ -400,7 +429,7 @@ class Recorder:
         log(f"{char} is jumping from {left} to {entered} (game log)")
         self.jumped[char] = (left, entered, time.time(), epoch(at))
         self.set_where(char, entered)
-        self.pending.append({"at": at, "kind": "system", "character": char, "system": entered})
+        self.put({"at": at, "kind": "system", "character": char, "system": entered})
         if self.screen_read:
             self.survey_due[char] = (entered, time.time() + SURVEY_SETTLE)
 
@@ -431,6 +460,7 @@ class Recorder:
             code = sel[1] if picked else ""
             if share.offer(share.link(was, system, code, near, info)):
                 log(f"shared: wormhole {code or '(type not seen)'} {near or '(no signature)'} from {was} to {system}")
+            self.jot(char, "wormhole", f"through a wormhole{' ' + code if code else ''} from {was} to {system}")
         # The scanner showed the next system's signatures before the system change was known: they
         # were held back, and belong to the system just entered.
         held = self.scan_held.pop(char, None)
@@ -485,6 +515,7 @@ class Recorder:
             if known.is_capital(hull) and n > had.get(hull, 0):
                 where = "on grid" if source == "overview" else "on scan"
                 log(f"capital {where} in {system}: {n} x {hull}")
+                self.jot(char, "capital", f"capital {where} in {system}: {n} x {hull}" if n > 1 else f"capital {where} in {system}: {hull}")
                 if source == "overview":
                     self.capital_new[char] = now
         del self.ships_seen[:-SHIPS_KEPT]
@@ -666,7 +697,7 @@ class Recorder:
                 if self.where.get(char) != system:
                     log(f"{char} is in {system} (read off the screen)")
                     self.set_where(char, system)
-                    self.pending.append({"at": now_iso(), "kind": "system", "character": char, "system": system})
+                    self.put({"at": now_iso(), "kind": "system", "character": char, "system": system})
                     if self.screen_read:
                         self.survey_due[char] = (system, time.time() + SURVEY_SETTLE)
             elif e.get("kind") == "local_count":    # pilots in Local: a number, shared; never who they are
@@ -717,10 +748,10 @@ class Recorder:
             elif e.get("kind") == "dest":
                 log(f"route read for {e.get('character')}: {e.get('text')}")
                 self.resolve_dest(e.get("character") or "", e.get("text") or "")
-                self.pending.append({"at": now_iso(), **e})
+                self.put({"at": now_iso(), **e})
             elif e.get("kind") == "timer":
                 log(f"timer read for {e['character']}: {e['structure']} comes out {e['ends']}")
-                self.pending.append({"at": now_iso(), **e})
+                self.put({"at": now_iso(), **e})
 
     # ---- clipboard
 
@@ -757,7 +788,7 @@ class Recorder:
             log("clipboard changed while another program was in front: ignored")
             return
         self.clip_sent = time.time()
-        self.pending.append({"at": now_iso(), "kind": "paste", "character": (self.front_char if self.watch_proc else "") or self.last_char, "text": text})
+        self.put({"at": now_iso(), "kind": "paste", "character": (self.front_char if self.watch_proc else "") or self.last_char, "text": text})
         log(f"clipboard: {len(text)} chars sent ({self.pending[-1]['character'] or 'no character yet'})")
 
     # ---- delivery
@@ -770,8 +801,32 @@ class Recorder:
 
     def heartbeat(self):
         now = time.time()
-        self.pending.append({"at": now_iso(), "kind": "heartbeat", "clients": getattr(self, "clients", 0),
+        self.put({"at": now_iso(), "kind": "heartbeat", "clients": getattr(self, "clients", 0),
                              "characters": sorted(c for c, ts in self.active.items() if now - ts < 900)})
+
+    def put(self, e):
+        """An event: held for the private server when there is one, and written in the Log panel's
+        list either way (that list stays on this computer)."""
+        self.pending.append(e)
+        self.jot(e.get("character") or "", e.get("kind") or "", log_text(e), e.get("at"))
+
+    def jot(self, char, kind, text, at=None):
+        """A row for the Log panel."""
+        if not text:
+            return
+        try:
+            when = epoch(at) if at else time.time()
+        except (TypeError, ValueError):
+            when = time.time()
+        last = self.journal[-1] if self.journal else None
+        if last and (last["character"], last["kind"], last["text"]) == (char, kind, text) and when - last["at"] < 60:
+            return                      # said twice (the chat log and the game log both tell of a jump)
+        self.journal.append({"at": when, "character": char, "kind": kind, "text": text[:200]})
+        del self.journal[:-LOG_KEPT]
+
+    def log_rows(self, char, most=60):
+        """The newest rows of the Log panel for one character, newest first."""
+        return [dict(r) for r in reversed(self.journal) if r["character"] in (char, "")][:most]
 
     def send(self):
         if not self.hub:                # no private server: these events stay on this computer

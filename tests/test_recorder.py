@@ -246,3 +246,28 @@ def test_the_game_log_says_a_jump_before_the_screen_does(monkeypatch):
     old = time.strftime("[ %Y.%m.%d %H:%M:%S ]", time.gmtime(time.time() - 30))
     rec.handle_chat(chat, [f"{old} EVE System > Channel changed to Local : Jita"])
     assert rec.where["P"] == "Perimeter"
+
+
+def test_the_log_panel_is_kept_on_this_computer_with_no_server():
+    """The Log panel once needed a private server to draw it. Every row is made here."""
+    rec = recorder.Recorder({"hub": "", "token": "", "screen_read": False})
+    at = "2026-12-02T10:00:00Z"
+    rec.put({"at": at, "kind": "system", "character": "P", "system": "Keba"})
+    rec.put({"at": at, "kind": "system", "character": "P", "system": "Keba"})        # told twice: one row
+    rec.put({"at": at, "kind": "local_chat", "character": "P", "speaker": "Someone", "text": "o7"})
+    rec.put({"at": at, "kind": "combat", "character": "P", "direction": "from", "other": "A Pirate", "ship": "Loki", "line": "x"})
+    rec.put({"at": at, "kind": "combat", "character": "Q", "direction": "to", "other": "A Hauler", "ship": "", "line": "x"})
+    rec.put({"at": at, "kind": "timer", "character": "P", "structure": "Customs Office (Keba IV)", "ends": "2026-12-03T04:00:00Z"})
+    rec.put({"at": at, "kind": "heartbeat", "clients": 1, "characters": ["P"]})       # nothing to say
+    rec.jot("P", "wormhole", "through a wormhole P060 from Keba to J103404")
+    rows = rec.log_rows("P")
+    assert [r["text"] for r in rows] == ["through a wormhole P060 from Keba to J103404",
+                                         "timer: Customs Office (Keba IV) comes out 12-03 04:00",
+                                         "attacked by A Pirate (Loki)", "Someone: o7", "entered Keba"]     # newest first, this pilot's only
+    assert rows[-1]["at"] == recorder.epoch(at) and rows[-1]["kind"] == "system"
+    assert [r["text"] for r in rec.log_rows("Q")] == ["attacking A Hauler"]
+    rec.send()                                          # no private server: the events are dropped,
+    assert rec.pending == [] and len(rec.log_rows("P")) == 5     # the log stays
+    for i in range(400):
+        rec.jot("P", "system", f"entered System {i}")
+    assert len(rec.journal) == recorder.LOG_KEPT

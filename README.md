@@ -19,6 +19,7 @@ them needs another.
 |---|---|
 | **Client previews** | A small live picture of each of your clients. Click one to bring that client forward. Local only. |
 | **Customs offices** | Who owns the office on each planet of the system you are in. |
+| **Log** | What the program noticed for your pilot: systems entered, Local chat, who shot at you, wormholes taken, timers read. Local only. |
 | **Map** | The region's gates as a schematic or in space, with last-hour jumps, kills and pilot counts. |
 | **Pilots in Local** | How many pilots are in Local, as a number. |
 | **Plugins** | Lines from a service you run yourself, shown in the panels on your machine only. See [docs/plugins.md](docs/plugins.md). |
@@ -83,8 +84,10 @@ account: the public record's address is built in.
 - **Windows** asks for nothing. The game must run in **Fixed Window** or **Windowed** mode. If text
   reading fails with "no text-reading language installed", add English under Settings > Time &
   language > Language & region.
-- **macOS** asks for Screen Recording and Local Network. The download is not signed with an Apple
-  developer account, so the first start needs right-click > Open.
+- **macOS** asks for Screen Recording and Local Network. On its first start the program opens a
+  window that says so, with a button to the right page of System Settings and one to restart it
+  (macOS only lets a restarted program use the permission). The download is not signed with an
+  Apple developer account, so the first start needs right-click > Open.
 
 The builds are unsigned for now, so both systems warn before the first start.
 
@@ -133,8 +136,8 @@ set it.
 
 - It is for things that must never be public. A private server is sent what the public record is
   not: Local chat lines, the pilots seen in a fight, timers, and your character's name.
-- It adds two panels that only it can fill, **Pilots** and **Log**, and may serve its own versions
-  of the others. The System panel always comes from the public record when one is set, so it looks
+- It adds one panel that only it can fill, **Pilots**, and may serve its own versions of the
+  others. The System panel always comes from the public record when one is set, so it looks
   the same for everyone.
 - Nothing sent to a private server reaches the public record, and the public record is told
   nothing about it.

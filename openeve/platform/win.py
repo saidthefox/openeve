@@ -348,6 +348,14 @@ def clipboard_text():
         user32.CloseClipboard()
 
 
+def capture_ready():
+    return True
+
+
+def open_capture_settings():
+    pass
+
+
 def capture_allowed():
     return True              # Windows asks no permission for this
 
