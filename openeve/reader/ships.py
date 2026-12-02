@@ -19,7 +19,7 @@ _LONGEST_FIRST = sorted(_LOWER, key=len, reverse=True)
 # What a pilot wants called out the moment it is on grid.
 CAPITAL = ("Titan", "Supercarrier", "Carrier", "Dreadnought", "Lancer Dreadnought", "Force Auxiliary", "Capital Industrial Ship")
 TITLES = {"overview": re.compile(r"^\W*overview\b", re.I), "dscan": re.compile(r"directional\s*scan", re.I)}
-SIZE = {"overview": (640, 900), "dscan": (560, 700)}        # how far right and down of its title a window is read (points)
+SIZE = {"overview": (1100, 900), "dscan": (700, 700)}        # how far right and down of its title a window is read (points)
 _EDGE = " \t,;:.|-[](){}"
 
 
