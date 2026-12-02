@@ -49,6 +49,7 @@ NEAR_FRESH = 30            # seconds the wormhole a pilot sat on is remembered f
 SCAN_SETTLE = 40           # seconds an all-new signature list is held back, waiting for the system change
 SHIPS_FRESH = 45           # seconds a read of the Overview or the Directional Scanner stays the current picture
 SHIPS_SAME = 900           # seconds within which a hull seen again in a system is the same sighting
+CAPS_AGAIN = 300           # seconds after which a capital still on grid is told to the public record again
 SHIPS_KEPT = 400           # sightings kept in the list of hulls seen
 MIXED = ("08", "0O", "0D", "0Q", "OQ", "OD", "5S", "1I", "6G", "8B", "2Z", "38", "69", "UV", "CG")
 LOG_KEPT = 300             # rows of the Log panel kept, in memory only: they are for this screen and go nowhere
@@ -192,6 +193,7 @@ class Recorder:
         self.ships = {}                  # character -> {"overview" | "dscan": (system, {hull: how many}, note, when)}
         self.ships_seen = self._load_ships()     # hulls seen in space, newest last: {system, hull, group, source, first, last, most}
         self.ships_saved = 0.0
+        self.caps_shared = {}            # (system, hull) -> (how many, when): capitals on grid as last told to the public record
         self.capital_new = {}            # character -> when a capital last came on grid that was not there before
         self.scan_held = {}              # character -> (signatures, when, since when): a list that may be the next system's
         self.near = {}                   # character -> (system, signature id, when): the wormhole they are sitting on
@@ -518,6 +520,18 @@ class Recorder:
                 self.jot(char, "capital", f"capital {where} in {system}: {n} x {hull}" if n > 1 else f"capital {where} in {system}: {hull}")
                 if source == "overview":
                     self.capital_new[char] = now
+        if source == "overview":
+            # Capitals on grid go to the public record, by hull and number: told when they arrive or
+            # their number changes, and again every few minutes while they stay, since the record
+            # shows a sighting for a quarter of an hour.
+            for hull, n in found.items():
+                told = self.caps_shared.get((system, hull))
+                if known.is_capital(hull) and (not told or told[0] != n or now - told[1] > CAPS_AGAIN):
+                    self.caps_shared[(system, hull)] = (n, now)
+                    if share.offer(share.capital(system, hull, n)):
+                        log(f"shared: {n} x {hull} on grid in {system}")
+            for key in [k for k, v in self.caps_shared.items() if now - v[1] > 3600]:
+                del self.caps_shared[key]
         del self.ships_seen[:-SHIPS_KEPT]
         if found and now - self.ships_saved > 15:
             self.ships_saved = now

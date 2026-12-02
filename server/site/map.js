@@ -191,6 +191,7 @@ export function regionMap(data, opts = {}) {
       if (sy.offices) bits.push(`${sy.offices} customs offices on record`);
       else if (sy.checked) bits.push('looked at, no customs offices seen');
       if (sy.structures) bits.push(`structures on record: ${typesText(sy)}`);
+      if (sy.capitals && Object.keys(sy.capitals).length) bits.push(`CAPITAL ON GRID (last 15 min): ${Object.entries(sy.capitals).map(([t, n]) => (n > 1 ? `${n} ${t}` : t)).join(', ')}`);
       if (sy.free && Object.keys(sy.free).length) bits.push(`freeports: ${typesText({ types: sy.free })}`);
       const g = s('g', {}, s('title', {}, bits.join(' · ')));
       const mv = m ? sy[m.key] || 0 : 0;
@@ -220,6 +221,7 @@ export function regionMap(data, opts = {}) {
     for (const a of svg.querySelectorAll('a[data-i]')) {
       const sy = systems[+a.getAttribute('data-i')], hit = !!(pick && sy && pick(sy));
       a.classList.toggle('hit', hit); a.classList.toggle('miss', !!pick && !hit);
+      a.classList.toggle('cap', !!(sy && sy.capitals && Object.keys(sy.capitals).length));          // a capital on grid there: marked whatever is picked
     }
   }
 

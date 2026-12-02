@@ -1,6 +1,7 @@
 """Sharing with the public record (OpenEVE): what this program reads in space that is the same for
 everybody (who owns a customs office, which structures are in a system, how many pilots are in
-Local, which wormholes join which systems, which signatures are in a system) is sent to a public server, where everyone's reports make one picture.
+Local, which wormholes join which systems, which signatures are in a system, which capital hulls
+are on grid) is sent to a public server, where everyone's reports make one picture.
 
 Never sent: pilot names, what you copied, chat, your route, timers, your character's name. The
 server knows a program only by a random install id made here, which says nothing about who you are.
@@ -64,6 +65,11 @@ def from_read(system, res):
 
 def pilots(system, count):
     return [{"kind": "pilots", "system": system, "subject": "", "value": int(count), "at": _now()}]
+
+
+def capital(system, hull, count):
+    """A capital ship on grid: its hull and how many. Never whose it is, and never a ship's given name."""
+    return [{"kind": "capital", "system": system, "subject": hull, "value": int(count), "at": _now()}]
 
 
 def _info(info):

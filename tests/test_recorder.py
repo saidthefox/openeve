@@ -271,3 +271,23 @@ def test_the_log_panel_is_kept_on_this_computer_with_no_server():
     for i in range(400):
         rec.jot("P", "system", f"entered System {i}")
     assert len(rec.journal) == recorder.LOG_KEPT
+
+
+def test_capitals_on_grid_are_shared_by_hull_and_number(monkeypatch):
+    """A capital in the Overview goes to the public record as a hull and a number: when it arrives,
+    when its number changes, and again after a few minutes. Other ships and the scanner's list do not."""
+    sent = []
+    monkeypatch.setattr(recorder.share, "offer", lambda reports: sent.extend(reports) or len(reports))
+    rec = recorder.Recorder({"hub": "", "token": "", "screen_read": False})
+    rec.set_where("Test Pilot", "Amamake")
+    rec.take_ships("Test Pilot", "Amamake", "overview", {"Nyx": 1, "Rifter": 4})
+    rec.take_ships("Test Pilot", "Amamake", "dscan", {"Avatar": 1})
+    assert [(r["kind"], r["system"], r["subject"], r["value"]) for r in sent] == [("capital", "Amamake", "Nyx", 1)]
+    assert set(sent[0]) == {"kind", "system", "subject", "value", "at"}          # nothing about who
+    rec.take_ships("Test Pilot", "Amamake", "overview", {"Nyx": 1, "Rifter": 4})
+    assert len(sent) == 1                                                        # still there: not said again at once
+    rec.take_ships("Test Pilot", "Amamake", "overview", {"Nyx": 2})
+    assert sent[-1]["value"] == 2 and len(sent) == 2
+    rec.caps_shared[("Amamake", "Nyx")] = (2, time.time() - recorder.CAPS_AGAIN - 1)
+    rec.take_ships("Test Pilot", "Amamake", "overview", {"Nyx": 2})
+    assert len(sent) == 3

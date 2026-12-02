@@ -166,6 +166,22 @@ function pilotsText(p) {
   if (!p || !p.fresh) return null;
   return h('span', null, h('b', null, fmt(p.count)), ` in Local `, h('span', { class: 'small' }, '(', timeEl(p.seen_at), ')'));
 }
+// "Nyx, 2 Revelation" from a list of sightings or from {hull: how many}
+const capsText = c => (Array.isArray(c) ? c.map(x => [x.hull, x.count]) : Object.entries(c || {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  .map(([hull, n]) => (n > 1 ? `${n} ${hull}` : hull)).join(', ');
+const CAPS_NOTE = 'Capital ships a player\u2019s program saw on grid in the last 15 minutes: hulls and numbers only, never whose';
+// the capitals on grid in a system, as a table; `where` adds the system's own column
+function capitalsTable(rows, where) {
+  return table('capitals', [
+    where ? { label: 'System', val: r => r.system, cell: r => [sysLink(r.system), secEl(r.security, r.sec)] } : null,
+    where ? { label: 'Region', val: r => r.region, cell: r => regLink(r.region) } : null,
+    { label: 'Hull', val: r => r.hull, cell: r => h('span', { class: 'danger' }, r.count > 1 ? `${r.count} ${r.hull}` : String(r.hull)) },
+    { label: 'Group', val: r => r.group, cell: r => r.group || null },
+    { label: 'First seen', val: r => r.first_seen, cell: r => timeEl(r.first_seen) },
+    { label: 'Last seen', val: r => r.seen_at, cell: r => timeEl(r.seen_at) },
+    { label: 'Reports', num: true, val: r => r.agree, cell: r => agreeEl(r.agree) },
+  ].filter(Boolean), rows);
+}
 function sysHead(d, compact) {
   const sy = d.system;
   const sub = h('div', { class: 'sub' });
@@ -174,6 +190,7 @@ function sysHead(d, compact) {
   if (!compact && sy.planets != null) sub.append(h('span', null, `${sy.planets} planets`));
   const p = pilotsText(d.pilots);
   if (p) sub.append(p);
+  if ((d.capitals || []).length) sub.append(h('span', { class: 'danger', title: CAPS_NOTE }, `capital on grid: ${capsText(d.capitals)} (`, timeEl(d.capitals[0].seen_at), ')'));
   return h('div', { class: 'head' },
     h('h1', null, compact ? sysLink(sy.name) : sy.name),
     h('span', { class: 'badge', style: `color:${secColor(sy.security, sy.sec)}` }, sy.sec === 'wh' ? 'WH' : secText(sy.security, sy.sec)),
@@ -454,7 +471,7 @@ const chainEnd = sy => { const ci = classInfo(sy.class, sy.security, sy.sec); re
 // ---------- pages ----------
 const pages = {
   async home() {
-    const [stats, recent, ov, chains, scanned, thera] = await Promise.all([soft(api('/stats')), soft(api('/recent')), soft(api('/overview')), soft(api('/chains')), soft(api('/scanned')), soft(api('/thera'))]);
+    const [stats, recent, ov, chains, scanned, thera, caps] = await Promise.all([soft(api('/stats')), soft(api('/recent')), soft(api('/overview')), soft(api('/chains')), soft(api('/scanned')), soft(api('/thera')), soft(api('/capitals'))]);
     systems().catch(() => {});
     const out = h('div');
     out.append(h('div', { class: 'hero' },
@@ -500,6 +517,8 @@ const pages = {
       holes.slice(0, 3).map(o => [h('span', null, sysLink(o.system), holeClass(o)), h('span', null, [SIZE[o.size] || o.size, o.hours != null ? `${o.hours} h` : null].filter(Boolean).join(' · '))]),
       thera._error || thera.ok === false ? 'EVE-Scout could not be reached right now.' : 'No open connections listed.', more(href.thera(), 'Route from your system')));
     out.append(h('div', { class: 'lab' }, h('span', { class: 'dot' }), 'Right now'), cards);
+    const cl = Array.isArray(caps.capitals) ? caps.capitals : [];
+    if (cl.length) out.append(section(`Capitals on grid \u00b7 ${cl.reduce((n, c) => n + c.count, 0)}`, h('p', { class: 'note' }, CAPS_NOTE + '.'), capitalsTable(cl.slice(0, 40), true)));
 
     // pick a region, and the latest changes
     const regs = await regionList(ov);
@@ -575,7 +594,7 @@ const pages = {
       h('div', { class: 'getrow' }, getButtons(true)),
       h('p', { class: 'small' }, 'Open source, MIT licence. ', h('a', { href: 'https://github.com/saidthefox/openeve' }, 'The code and every release are on GitHub.')),
       sec('What it does', 'It shows this record for the system you are in as panels over the game: the system at a glance, its structures and customs office owners, wormhole connections and the chain around you, the region map, the nearest Thera and Turnur holes. Each panel can be switched on or off by itself.',
-        'It can also watch your Overview and Directional Scanner for ships and call out a capital or supercapital the moment one is on grid or on scan, with a red line and your system\u2019s alert sound. That stays on your computer.',
+        'It can also watch your Overview and Directional Scanner for ships and call out a capital or supercapital the moment one is on grid or on scan, with a red line and your system\u2019s alert sound. A capital on grid is added to the record as a hull and a number, and shows here for 15 minutes; everything else about the ships around you stays on your computer.',
         'While you play it reads what is on your screen and shares the facts that are the same for every pilot in that system, so the record grows for everyone.'),
       sec('Starting it', h('ol', { class: 'steps' }, h('li', null, 'Download the zip for your machine and unpack it.'), h('li', null, 'Start OpenEVE. It needs no settings and no account.'), h('li', null, 'Log in to EVE, then choose “Attach” for your character from the OpenEVE item in the tray or menu bar.'))),
       sec('Windows', 'Asks for nothing. The game must run in Fixed Window or Windowed mode.', 'If text reading fails with “no text-reading language installed”, add English under Settings > Time & language > Language & region.'),
@@ -598,6 +617,7 @@ const pages = {
     if (conns.length || isJ(d)) out.append(section(`Wormhole connections${conns.length ? ' \u00b7 ' + conns.length : ''}`, conns.length
       ? [connTable('conns', conns, name), h('p', { class: 'small' }, a(href.chain(name), 'Chain map from here'))]
       : empty('No open wormhole connections on record for this system.')));
+    if ((d.capitals || []).length) out.append(section(`Capitals on grid \u00b7 ${d.capitals.reduce((n, c) => n + c.count, 0)}`, h('p', { class: 'note' }, CAPS_NOTE + '.'), capitalsTable(d.capitals)));
     const missing = [];
     const hasOff = (d.offices || []).length || (d.checked && d.checked.offices_seen === 0), hasStr = structRows(d).length;
     const offSec = hasOff ? section(`Customs offices${d.offices && d.offices.length ? ' · ' + d.offices.length : ''}`, officesTable(d)) : null;
@@ -640,7 +660,8 @@ const pages = {
     const out = h('div');
     const tot = k => sys.reduce((n, sy) => n + (sy[k] || 0), 0);
     out.append(h('div', { class: 'head' }, h('h1', null, d.region), h('div', { class: 'sub' },
-      h('span', null, `${sys.length} systems`), h('span', null, `on record: ${fmt(tot('structures'))} structures, ${fmt(tot('offices'))} customs offices`))));
+      h('span', null, `${sys.length} systems`), h('span', null, `on record: ${fmt(tot('structures'))} structures, ${fmt(tot('offices'))} customs offices`),
+      sys.some(sy => some(sy.capitals)) ? h('span', { class: 'danger', title: CAPS_NOTE }, `capitals on grid: ${sys.filter(sy => some(sy.capitals)).map(sy => `${sy.name} (${capsText(sy.capitals)})`).join('; ')}`) : null)));
     // kinds of structure on record in this region, and in how many systems each
     const free = d.freeports ? mapFree : '';                 // no list of freeports on this server: no such choice
     const kindsNow = fr => {
@@ -668,7 +689,7 @@ const pages = {
           k('k-pill', 'Pilots in Local, last hour'),
           k('k-dot', 'Customs offices on record'), k('k-hol', 'Looked at, none seen'),
           k('k-stub', 'Gate to another region'),
-        ]).filter(Boolean), h('li', null, 'Scroll or pinch to zoom, drag to move.'));
+        ]).filter(Boolean), sys.some(sy => some(sy.capitals)) ? k('k-cap', 'Red glow: capital on grid, last 15 min') : null, h('li', null, 'Scroll or pinch to zoom, drag to move.'));
       };
       leg();
       const sel = h('select', { 'aria-label': 'What number or ring each system shows', onchange: () => {
@@ -735,6 +756,7 @@ const pages = {
       { label: 'Planets', num: true, val: s => s.planets, cell: s => (s.planets != null ? String(s.planets) : null) },
       { label: 'Offices', num: true, val: s => s.offices || 0, cell: s => (s.offices ? String(s.offices) : s.checked ? h('span', { class: 'dim', title: 'Looked at; no customs offices showed on the overview' }, 'none seen') : '\u2013') },
       { label: 'Structures', num: true, val: s => s.structures || 0, cell: s => (s.structures ? h('span', { title: typesText(s) }, String(s.structures)) : null) },
+      ...(sys.some(sy => some(sy.capitals)) ? [{ label: 'Capitals', val: s => capsText(s.capitals) || null, cell: s => (some(s.capitals) ? h('span', { class: 'danger' }, capsText(s.capitals)) : null), title: CAPS_NOTE }] : []),
       { label: 'Pilots', num: true, val: s => s.pilots, cell: s => (s.pilots != null ? String(s.pilots) : null), title: 'Pilots in Local, if counted within the last hour' },
       ...(sys.some(s => s.jumps != null) ? [
         ...[['Jumps', 'jumps'], ['Ship kills', 'ship_kills'], ['Pod kills', 'pod_kills'], ['NPC kills', 'npc_kills']].map(([label, k]) =>
@@ -828,6 +850,7 @@ const pages = {
       sec('What is sent to the public record', list([
         'Structures seen in a system, and who owns the customs office on each planet.',
         'How many pilots are in Local, as a number.',
+        'Capital ships on grid with you, when ship reading is on: the hull and how many. Not who flies them, not what they are called, and that includes your own side\u2019s. A sighting shows on the site for 15 minutes; the daily data file keeps every one.',
         'Signatures on the Probe Scanner: their id, their group, and a site\u2019s name once it is scanned down.',
         'Wormhole connections: which systems they join, their type, and what the info window says of their life and mass.']),
         'You can switch sharing off in the program\u2019s menu and still see the record.'),
@@ -836,7 +859,8 @@ const pages = {
         'Chat, and anything you copy.',
         'Your route, your destination, and where you have been.',
         'Pictures of your screen. They are read on your computer and thrown away.',
-        'The ships around you: which hulls are on grid or on scan, and any capital the program calls out.',
+        'The ships around you, other than capitals on grid: which hulls are on grid, and anything at all on scan.',
+        'Who flies a ship, and what a ship is called. Only the Type column is read.',
         'Anything from the previews of your other clients, and anything a plugin of yours returns.'])),
       sec('What the record knows about you', 'A random id your copy of the program made for itself, kept here as a one-way hash, so that one program repeating itself counts once. It is not tied to a character, an account or an email address. There are no logins.',
         'Like any website, the servers see the network address a request comes from while they answer it. It is not stored with what you report.'),

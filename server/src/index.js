@@ -26,6 +26,7 @@
 import { BY_ID, COUNT, REGIONS, distances, hole, neighbours, node, routeDestination, scoutLinks, system, thera, wormhole } from "./space.js";
 import { about, feeds, refresh, isFreeport } from "./feeds.js";
 import { DED_NAMES, notable } from "./notable.js";
+import CAPITALS from "./capitals.json" with { type: "json" };             // hull -> group, for every capital hull: made from EVE's public list of ships
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI",
   "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV"];
@@ -40,6 +41,8 @@ const VOTE_HOURS = 48;
 const KEPT = ["office", "structure", "link"];   // report kinds kept one by one, as the record
 const MAX_REPORTS = 60;            // per request
 const MAX_PER_HOUR = 1500;         // per program install
+const CAPITAL_FRESH = 900;         // seconds a capital seen on grid stays on the site; the daily file keeps every sighting
+const CAPITAL_LOW = new Map(Object.keys(CAPITALS).map(h => [h.toLowerCase(), h]));
 const FRESH_PILOTS = 3600;         // seconds a pilot count stays on the map
 const CORS = { "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST, OPTIONS" };
 // Which web pages may read an answer from inside a browser: our own (the site at any of its addresses, and a
@@ -137,12 +140,16 @@ async function saved(env, name, age, make) {
 // Pilot counts, signatures and wormhole connections are left out: they are stale within the hour.
 async function makeDump(env) {
   const rows = (await env.DB.prepare("SELECT kind, system_id, subject, value, since, seen_at, agree FROM facts WHERE kind IN ('office','structure') ORDER BY kind, system_id, subject").all()).results;
+  const caps = (await env.DB.prepare("SELECT system_id, hull, most, first_at, last_at, agree FROM capitals ORDER BY first_at").all()).results.filter(r => BY_ID.has(r.system_id))
+    .map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.hull, CAPITALS[r.hull] || "", r.most, r.first_at, r.last_at, r.agree]; });
   const at = iso(new Date()), of = k => rows.filter(r => r.kind === k && BY_ID.has(r.system_id))
     .map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.subject, r.value, r.since, r.seen_at, r.agree]; });
   const text = JSON.stringify({ made_at: at, made: "once a day", times: "EVE time (UTC)",
     note: "agree = how many different players' programs reported the current value. EVE Online and its data are property of CCP hf.",
     offices: { columns: ["system", "region", "planet", "owner", "since", "seen_at", "agree"], rows: of("office") },
-    structures: { columns: ["system", "region", "name", "type", "first_seen", "seen_at", "agree"], rows: of("structure") } });
+    structures: { columns: ["system", "region", "name", "type", "first_seen", "seen_at", "agree"], rows: of("structure") },
+    // every sighting of a capital ship on grid: hulls and counts only, never a pilot's or a ship's name
+    capitals: { columns: ["system", "region", "hull", "group", "most", "first_seen", "last_seen", "agree"], rows: caps } });
   const ops = [env.DB.prepare("DELETE FROM dump")];
   for (let i = 0, n = 0; i < text.length || !n; i += 400000, n++) ops.push(env.DB.prepare("INSERT INTO dump(part, at, body) VALUES(?,?,?)").bind(n, at, text.slice(i, i + 400000)));
   await env.DB.batch(ops);
@@ -282,7 +289,27 @@ async function clean(env, r, now) {
     if (!/^[A-Z]{3}-\d{3}$/i.test(subject)) return "not a signature id";
     return { kind: "gone", s, subject: subject.toUpperCase(), value: "", seen };
   }
+  if (r.kind === "capital") {         // a capital ship on grid: the hull and how many, never whose
+    const hull = CAPITAL_LOW.get(subject.toLowerCase());
+    const n = Number(value);
+    if (!hull) return "not a capital hull";
+    if (!Number.isInteger(n) || n < 1 || n > 500) return "not a count";
+    if (at < now - CAPITAL_FRESH * 1e3) return "seen too long ago to be on grid still";
+    return { kind: "capital", s, subject: hull, value: String(n), seen };
+  }
   return "unknown kind";
+}
+
+/** The capitals seen on grid in the last quarter of an hour, newest first; in some systems only, or everywhere. */
+async function capitalsNow(env, ids) {
+  const after = iso(new Date(Date.now() - CAPITAL_FRESH * 1e3)), out = [];
+  const row = r => ({ system_id: r.system_id, hull: r.hull, group: CAPITALS[r.hull] || "", count: r.now, most: r.most, first_seen: r.first_at, seen_at: r.last_at, agree: r.agree });
+  if (!ids) return (await env.DB.prepare("SELECT * FROM capitals WHERE last_at>? ORDER BY last_at DESC LIMIT 500").bind(after).all()).results.map(row);
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    out.push(...(await env.DB.prepare(`SELECT * FROM capitals WHERE last_at>? AND system_id IN (${part.map(() => "?").join(",")}) ORDER BY last_at DESC`).bind(after, ...part).all()).results.map(row));
+  }
+  return out;
 }
 
 async function report(req, env, ctx) {
@@ -325,6 +352,17 @@ async function report(req, env, ctx) {
       const was = await env.DB.prepare("DELETE FROM facts WHERE kind='sig' AND system_id=? AND subject=? AND seen_at<=? RETURNING value").bind(r.s.id, r.subject, r.seen).first();
       await env.DB.prepare("UPDATE links SET closed_at=?1 WHERE closed_at='' AND ((a=?2 AND sig_a=?3) OR (b=?2 AND sig_b=?3))").bind(r.seen, r.s.id, r.subject).run();
       if (was) taken.push({ kind: "gone", subject: r.subject, value: was.value }); else refused.push({ subject: r.subject, why: "not on record" });
+      continue;
+    }
+    if (r.kind === "capital") {
+      // the same hull in the same system within the quarter hour is the same sighting, carried on
+      const open = await env.DB.prepare("SELECT id, last_reporter FROM capitals WHERE system_id=? AND hull=? AND last_at>? ORDER BY last_at DESC LIMIT 1")
+        .bind(r.s.id, r.subject, iso(new Date(Date.parse(r.seen) - CAPITAL_FRESH * 1e3))).first();
+      if (open) await env.DB.prepare("UPDATE capitals SET now=?1, most=MAX(most, ?1), last_at=MAX(last_at, ?2), agree=MIN(99, agree+?3), last_reporter=?4 WHERE id=?5")
+        .bind(Number(r.value), r.seen, open.last_reporter === reporter ? 0 : 1, reporter, open.id).run();
+      else await env.DB.prepare("INSERT INTO capitals(system_id, hull, most, now, first_at, last_at, agree, last_reporter) VALUES(?1,?2,?3,?3,?4,?4,1,?5)")
+        .bind(r.s.id, r.subject, Number(r.value), r.seen, reporter).run();
+      taken.push({ kind: "capital", subject: r.subject, value: r.value });
       continue;
     }
     if (r.kind === "link") {
@@ -526,6 +564,7 @@ async function oneSystem(env, key, ctx) {
     offices: rows.filter(r => r.kind === "office").sort((a, b) => order(a) - order(b))
       .map(r => ({ planet: r.subject, owner: r.value, since: r.since, seen_at: r.seen_at, agree: r.agree,
         claimed: (claims.find(c => c.subject === r.subject && c.value !== r.value) || {}).value || null })),
+    capitals: (await capitalsNow(env, [s.id])).map(({ system_id, ...c }) => c),
     structures: rows.filter(r => r.kind === "structure")
       .map(r => ({ name: r.subject, type: r.value, first_seen: r.since, seen_at: r.seen_at, agree: r.agree, ...(listed ? { freeport: isFreeport(fp, r.subject) } : {}) })),
     // on EVE's list of structures open to all, and not yet seen here by a program
@@ -644,6 +683,8 @@ async function answer(url, path, env, ctx) {
         }
         if (listed) for (const id of ids) for (const [, kind] of api.freeports[id] || []) count(free, id, kind);
         const fresh = iso(new Date(Date.now() - FRESH_PILOTS * 1e3));
+        const caps = {};                    // capitals on grid in the last quarter hour: system id -> {hull: how many}
+        for (const c of await capitalsNow(env, ids)) (caps[c.system_id] ||= {})[c.hull] = c.count;
         const gates = [], out = [];
         for (const s of reg.systems) for (const b of neighbours(s.id)) {
           if (inside.has(b)) { if (s.id < b) gates.push([s.id, b]); }
@@ -652,7 +693,7 @@ async function answer(url, path, env, ctx) {
         return json({ region: reg.name, eve_at: api.at, freeports: listed, gates, out, systems: reg.systems.map(s => {
           const f = facts[s.id] || {};
           return { id: s.id, name: s.name, x: s.x, y: s.y, security: s.security, sec: s.sec, constellation: s.constellation, planets: s.planets,
-            offices: f.office ? f.office.n : 0, structures: f.structure ? f.structure.n : 0, types: types[s.id] || {},
+            offices: f.office ? f.office.n : 0, structures: f.structure ? f.structure.n : 0, types: types[s.id] || {}, capitals: caps[s.id] || {},
             ...(listed ? { free: free[s.id] || {}, shut: shut[s.id] || {} } : {}),
             pilots: f.pilots && f.pilots.latest > fresh ? Number(f.pilots.pilots) : null,
             jumps: about(api, s.id).jumps, ship_kills: about(api, s.id).ship_kills, pod_kills: about(api, s.id).pod_kills,
@@ -660,6 +701,10 @@ async function answer(url, path, env, ctx) {
             checked: f.checked ? f.checked.latest : null,
             latest: [f.office, f.structure, f.pilots, f.sig, f.checked].filter(Boolean).map(x => x.latest).sort().pop() || null };
         }) }, 200, 30);
+      }
+      if (path === "/v1/capitals") {        // every capital seen on grid in the last quarter of an hour
+        return json({ within_seconds: CAPITAL_FRESH, capitals: (await capitalsNow(env)).map(({ system_id, ...c }) => {
+          const s = BY_ID.get(system_id); return { system: s.name, region: s.region, security: s.security, sec: s.sec, ...c }; }) }, 200, 30);
       }
       if (path === "/v1/systems") {
         if (url.searchParams.get("full")) return json({ systems: [...BY_ID.values()].map(s => ({ id: s.id, name: s.name, planets: s.planets, region: s.region, sec_class: s.sec })) }, 200, 86400);

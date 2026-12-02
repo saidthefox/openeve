@@ -24,7 +24,7 @@ them needs another.
 | **Pilots in Local** | How many pilots are in Local, as a number. |
 | **Plugins** | Lines from a service you run yourself, shown in the panels on your machine only. See [docs/plugins.md](docs/plugins.md). |
 | **Scanned sites** | Combat, relic, data, gas and ore sites someone has scanned down, while they last. |
-| **Ships** | Which hulls are on grid and on scan, with capitals called out, and a list of what you have seen where. Local only. |
+| **Ships** | Which hulls are on grid and on scan, with capitals called out, and a list of what you have seen where. Local only, except capitals on grid: those go to the record as a hull and a number. |
 | **Structures** | Upwell structures seen in the system. |
 | **System** | Security, region, last-hour activity, neighbouring systems, and how often you have been here. |
 | **Thera and Turnur** | The nearest open connections from where you are, from EVE-Scout. |
@@ -63,13 +63,14 @@ Shared with the public record (switch: **Share with the public record** in the H
 |---|---|
 | Customs office owners; "looked, none seen" | the overview, on entering a system |
 | Pilots in Local, as a number | the chat window's Local tab |
+| Capital ships on grid: the hull and how many | the Overview's Type column (only with ship reading on) |
 | Signatures: id, group, and the site's name once fully scanned | the Probe Scanner window |
 | Signatures that are gone | the Probe Scanner window, sorted by ID |
 | Structures | the overview (only with their type) |
 | Wormhole connections, with the signature id, type, lifetime, mass, size | Selected Item, the Probe Scanner, the wormhole's Show Info window, and the jump itself |
 
 **Never shared:** pilot names, chat, what you copy, your route or destination, timers, your
-character's name, anything from client previews, anything a plugin returns, the ships around you. A program is known to
+character's name, anything from client previews, anything a plugin returns, who flies a ship or what it is called, and the ships around you other than capitals on grid. A program is known to
 the record only by a random id it makes for itself, stored there as a one-way hash.
 
 The record keeps itself honest by counting: the newest sighting is the picture, and once two
@@ -151,9 +152,23 @@ What you get when one is spotted:
 
 Other ships get one plain line each for grid and scan: a count and the commonest hulls.
 
-All of this stays on your computer. Nothing about the ships around you is sent to the public record:
-not the hulls, not the counts, not the capitals. The list of hulls seen holds the last 400 sightings
-and is kept in the program's own storage.
+### What is shared
+
+**Capitals on grid go to the public record.** The program sends the hull and how many of it are on
+grid, when one arrives, when the number changes, and every five minutes while it stays. It sends
+nothing about who flies it or what the ship is called, because it never reads those.
+
+- This covers every capital on your grid, **your own side's included**. If you would rather not
+  report where your fleet's capitals are, switch ship reading off, or switch sharing off.
+- The site shows a sighting for 15 minutes after it was last seen: on the system's page, on the
+  region map (the system glows red) and on the front page.
+- Every sighting is kept in the daily data file (`/data/latest.json`): system, hull, the most seen
+  at once, first and last seen.
+- Anyone can ask for the live list at `/v1/capitals`.
+
+Everything else about ships stays on your computer: the other hulls on grid, everything on scan
+(capitals too), and the list of hulls you have seen, which holds the last 400 sightings in the
+program's own storage.
 
 ## Plugins
 

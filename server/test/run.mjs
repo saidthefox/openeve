@@ -247,5 +247,16 @@ if (process.env.SERVER === "node") {            // the map's freeport figures: w
   const k = (await get("/v1/region/Metropolis")).systems.find(x => x.name === "Hek");
   assert.deepEqual([k.types, k.free, k.shut], [{ Raitaru: 1, Athanor: 1 }, { Athanor: 1 }, { Raitaru: 1 }], JSON.stringify(k));
 }
+// capitals on grid: hulls and numbers only, on the site for a quarter of an hour, every sighting in the daily file
+r = await post(A, [{ kind: "capital", system: "Amamake", subject: "nyx", value: 1, at: now() },
+  { kind: "capital", system: "Amamake", subject: "Rifter", value: 3, at: now() },                      // not a capital
+  { kind: "capital", system: "Amamake", subject: "Avatar", value: "Some Pilot", at: now() },            // not a count
+  { kind: "capital", system: "Amamake", subject: "Revelation", value: 2, at: new Date(Date.now() - 1800e3).toISOString() }]);   // too long ago
+assert.equal(r.taken, 1, JSON.stringify(r)); assert.equal(r.refused.length, 3);
+r = await post(B, [{ kind: "capital", system: "Amamake", subject: "Nyx", value: 3, at: now() }]);
+s = await get("/v1/system/Amamake");
+assert.deepEqual(s.capitals.map(c => [c.hull, c.group, c.count, c.most, c.agree]), [["Nyx", "Supercarrier", 3, 3, 2]]);
+assert.deepEqual((await get("/v1/capitals")).capitals.map(c => [c.system, c.hull, c.count]), [["Amamake", "Nyx", 3]]);
+assert.deepEqual((await get("/v1/region/Heimatar")).systems.find(x => x.name === "Amamake").capitals, { Nyx: 3 });
 console.log("all server checks passed");
 stop(); process.exit(0);

@@ -9,6 +9,7 @@ Only facts that are the same for every pilot in a system:
 
 | Kind | What | Notes |
 |---|---|---|
+| `capital` | a capital ship on grid: the hull and how many | the hull must be a capital EVE knows; shown for 15 minutes, every sighting kept in the daily file; `GET /v1/capitals` lists the live ones |
 | `checked` | somebody looked and saw no customs offices | so "none" can be told from "nobody looked" |
 | `office` | who owns the customs office on a planet | the owner must be a corporation EVE knows by that name |
 | `pilots` | how many pilots were in Local | a number only; shown for an hour |
@@ -32,7 +33,7 @@ for itself.
 
 ## Getting the data out
 
-`GET /data/latest.json` is the daily file: every customs office owner and structure on record. It is
+`GET /data/latest.json` is the daily file: every customs office owner and structure on record, and every sighting of a capital ship on grid. It is
 the supported way for anyone else to use the data, and any website may read it.
 
 The addresses under `/v1/` are what the site's own pages and the program's panels read. They are

@@ -130,6 +130,7 @@
 .site .key i { flex: none; display: inline-block; box-sizing: border-box; }
 .site .key .k-box { width: 20px; height: 13px; border: 1.5px solid #00ef47; border-radius: 3px; background: #10151b; }
 .site .key .k-bar { width: 20px; height: 4px; border-radius: 2px; background: #00ef47; opacity: .5; }
+.site .key .k-cap { width: 20px; height: 13px; border: 1.5px solid #ff4a3d; border-radius: 3px; background: #10151b; box-shadow: 0 0 6px #ff4a3d; }
 .site .key .k-pill { width: 20px; height: 11px; border: 1px solid var(--accent); border-radius: 6px; background: #0b0d10; }
 .site .key .k-on { width: 8px; height: 8px; background: var(--fg); }
 .site .key .k-off { width: 8px; height: 8px; border: 1px solid var(--fg); }
