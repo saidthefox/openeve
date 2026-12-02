@@ -18,7 +18,9 @@ try { const m = localStorage.getItem('openeve.metric'); if (m && m in METRICS) m
 // The page then says "not updating" (the panels' dot turns amber) while still showing what was known.
 let sawOld = false;
 async function ask(path) {
-  const r = await fetch(API + path, { headers: { accept: 'application/json' } });
+  // 'no-cache': the browser asks every time instead of trusting its own copy. How long an answer may be kept is the
+  // record's and its front cache's business (seconds); a browser told otherwise would show hours-old answers.
+  const r = await fetch(API + path, { headers: { accept: 'application/json' }, cache: 'no-cache' });
   if (r.ok && r.headers.get('x-openeve-as-of')) sawOld = true;
   if (!r.ok) {
     const e = new Error(r.status === 404 ? 'not found' : `The server answered ${r.status}.`);
