@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openeve"
+dynamic = ["version"]
+description = "A heads-up display and space-data recorder for EVE Online (reads logs, clipboard and a picture of the window; never the client)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "PySide6>=6.6",
+  "Pillow>=10.0",
+  "requests>=2.31",
+  # macOS: window list and pictures (Quartz), text reading (Vision), clipboard (AppKit)
+  "pyobjc-core>=10.0; sys_platform == 'darwin'",
+  "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
+  "pyobjc-framework-Vision>=10.0; sys_platform == 'darwin'",
+  "mss>=9.0; sys_platform == 'darwin'",
+  # Windows: the text reader built into Windows 10/11
+  "winrt-runtime>=2.0; sys_platform == 'win32'",
+  "winrt-Windows.Foundation>=2.0; sys_platform == 'win32'",
+  "winrt-Windows.Foundation.Collections>=2.0; sys_platform == 'win32'",
+  "winrt-Windows.Globalization>=2.0; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.Imaging>=2.0; sys_platform == 'win32'",
+  "winrt-Windows.Media.Ocr>=2.0; sys_platform == 'win32'",
+  "winrt-Windows.Storage.Streams>=2.0; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.6"]
+
+[project.gui-scripts]
+openeve = "openeve.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "openeve.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["openeve*"]
+
+[tool.setuptools.package-data]
+openeve = ["assets/*", "reader/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

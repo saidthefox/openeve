@@ -1,0 +1,95 @@
+# Tests on Windows and macOS on every push, and the program is built and started to prove it packs.
+# The built programs are kept only for main and for tags (three days: stored files are charged for
+# by size and time, and thirty days of every pull request's builds used up the account's allowance).
+# A tag like v0.1.0 also publishes both as a release.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: macos
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Test
+        run: python -m pytest -v -rs
+      - name: What the text reader returns (for the log)
+        if: always()
+        run: python tests/probe_reader.py
+      - name: Build the program
+        shell: bash
+        run: |
+          extra=""
+          if [ "${{ matrix.name }}" = "windows" ]; then extra="--collect-submodules winrt"; fi
+          if [ "${{ matrix.name }}" = "macos" ]; then extra="--osx-bundle-identifier space.openeve.app"; fi
+          python -m PyInstaller --noconfirm --windowed --name OpenEVE --collect-data openeve $extra run.py
+      - name: Check the built program starts
+        shell: bash
+        run: |
+          if [ "${{ matrix.name }}" = "windows" ]; then exe="dist/OpenEVE/OpenEVE.exe"; else exe="dist/OpenEVE.app/Contents/MacOS/OpenEVE"; fi
+          "$exe" --version
+      - name: Pack
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          cd dist
+          if [ "${{ matrix.name }}" = "windows" ]; then 7z a -r ../OpenEVE-windows.zip OpenEVE > /dev/null; else ditto -c -k --keepParent OpenEVE.app ../OpenEVE-macos.zip; fi
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: OpenEVE-${{ matrix.name }}
+          path: OpenEVE-${{ matrix.name }}.zip
+          retention-days: 3
+
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci
+      - run: npm test
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" OpenEVE-*.zip --repo "${{ github.repository }}" --title "OpenEVE ${{ github.ref_name }}" --generate-notes

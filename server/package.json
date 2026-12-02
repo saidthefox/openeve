@@ -1,0 +1,13 @@
+{
+  "name": "openeve-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "migrate:local": "wrangler d1 migrations apply openeve --local",
+    "test": "node test/run.mjs",
+    "start": "node node.mjs",
+    "test:node": "SERVER=node node test/run.mjs"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}
