@@ -482,7 +482,7 @@ const pages = {
         h('div', { class: 'try' }, 'Try', sysLink('Jita'), regLink('The Forge'), sysLink('Amamake'), sysLink('Thera'))),
       INAPP ? h('div', { class: 'get' },
         h('h2', null, 'OpenEVE is running'),
-        h('p', null, 'With one EVE client open, the panels go over it by themselves within a few seconds of logging in. With several, click ', h('b', null, 'HUD'), ' in the system tray (Windows) or the menu bar (macOS) and choose ', h('b', null, 'Attach to'), ' the character you want.'),
+        h('p', null, 'With one EVE client open, the panels go over it by themselves within a few seconds of logging in. With several, click the ', h('b', null, 'OpenEVE icon'), ' in the system tray (Windows) or the menu bar (macOS) and choose ', h('b', null, 'Attach to'), ' the character you want.'),
         h('ul', { class: 'ticks' }, h('li', null, 'Drag a panel by its top strip; resize it by its edges'), h('li', null, 'The small HUD button inside the game switches panels on and off'), h('li', null, 'This window is the whole record; close it whenever you like')))
       : h('div', { class: 'get' },
         h('h2', null, 'Add what you see'),

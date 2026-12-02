@@ -19,6 +19,7 @@ them needs another.
 |---|---|
 | **Client previews** | A small live picture of each of your clients. Click one to bring that client forward. Local only. |
 | **Customs offices** | Who owns the office on each planet of the system you are in. |
+| **Helper** | Hub, a small figure over the game: walks you through setting up the first time, then rolls about and says when something is worth a look (a capital on grid, somebody shooting you, a wormhole taken, a new version). Local only. |
 | **Log** | What the program noticed for your pilot: systems entered, Local chat, who shot at you, wormholes taken, timers read. Local only. |
 | **Map** | The region's gates as a schematic or in space, with last-hour jumps, kills and pilot counts. |
 | **Pilots in Local** | How many pilots are in Local, as a number. |
@@ -103,6 +104,11 @@ python -m openeve
 ```
 
 ## Using it
+
+- The first time you start it, **Hub**, the helper, talks you through setting up: starting EVE,
+  attaching the panels to your pilot, moving them, and what is shared. After that he stays on the
+  client: drag him anywhere, click him to hush him, or untick **Helper** in the HUD menu to send
+  him away. **Show the tour again** in the tray menu brings the tour back.
 
 - With one client open the panels go over it by themselves. With several, the tray or menu-bar item
   (the OpenEVE mark: a hub with computers on blue cords) lists your logged-in clients, and **Attach to <character>** lays the panels over that one.

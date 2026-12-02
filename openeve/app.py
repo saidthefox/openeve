@@ -38,7 +38,7 @@ from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
 
-from openeve import config, paths, plugins, update
+from openeve import buddy, config, logo, paths, plugins, update
 
 log = logging.getLogger("openeve.app")
 
@@ -86,7 +86,7 @@ MENU_SLACK = 8          # pixels round the menu and the button that still count 
 # What the options menu lists. "show" = a panel or the highlight boxes; "look" = something the reader does.
 SHOW = [("system", "System"), ("offices", "Customs offices"), ("pilots", "Pilots"), ("log", "Log"),
         ("thera", "Thera"), ("wormhole", "Wormhole"), ("map", "Map"), ("chain", "Wormhole chain"), ("ships", "Ships"), ("boxes", "Highlight boxes"),
-        ("clients", "Other clients")]
+        ("clients", "Other clients"), ("buddy", "Helper")]
 OFF_AT_FIRST = ("map", "chain", "ships", "clients")     # shown only once switched on: large, or not for everyone
 LOOK = [("offices", "Customs offices"), ("citadels", "Citadels in the overview"),
         ("timers", "Reinforcement timers"), ("route", "Destination"), ("pilots", "Pilots in Local (a count)"),
@@ -1272,7 +1272,7 @@ class DetachedPanel(QWidget):
     def __init__(self, hud: "Hud"):
         super().__init__()
         self.hud = hud
-        self.setWindowTitle("HUD")
+        self.setWindowTitle("OpenEVE")
         # an ordinary titled window: it floats over the game but, unlike the parts, it takes the
         # keyboard when the user clicks into it (their own act, never ours)
         self.setWindowFlags(Qt.Tool | Qt.WindowStaysOnTopHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
@@ -1280,8 +1280,26 @@ class DetachedPanel(QWidget):
         if MAC:
             self.setAttribute(Qt.WA_MacAlwaysShowToolWindow, True)
         self.web = HudView(hud.profile, self)
+        # the mark and the name, as the window's own first line (a tool window's title bar takes no picture)
+        head = QWidget(self)
+        head.setFixedHeight(30)
+        head.setStyleSheet("background: #141a23;")
+        mark = QLabel(head)
+        mark.setPixmap(logo.pixmap(44, bold=1.2))
+        mark.setScaledContents(True)
+        mark.setFixedSize(22, 22)
+        name = QLabel("HUD", head)
+        name.setStyleSheet("color: #e6e9ee; font-size: 13px; font-weight: 700; letter-spacing: 1px;")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(10, 0, 10, 0)
+        row.setSpacing(8)
+        row.addWidget(mark)
+        row.addWidget(name)
+        row.addStretch(1)
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(head)
         box.addWidget(self.web)
         self.setGeometry(self._place())
 
@@ -1441,6 +1459,7 @@ class Hud(QObject):
         self.overlay: BoxView | None = None         # click-through layer: boxes around what is being read
         self.dock: DockButton | None = None         # the little HUD button inside the client
         self.menu: OptionsMenu | None = None        # its options, when open
+        self.buddy: buddy.Buddy | None = None       # Hub, the helper: the tour, and notes while attached
         self.attached: str | None = None            # character the parts belong to
         self.placing = False                        # True while follow() itself is setting a part's frame
         self._resized = None                        # (part being resized, when it last changed)
@@ -1489,6 +1508,7 @@ class Hud(QObject):
         self.start_recorder()
         self.write_options()
         self.panel = DetachedPanel(self)
+        self.buddy = buddy.Buddy(self, over_game)
         self.tray.setToolTip("OpenEVE")
         self.tray_menu.aboutToShow.connect(self.build_tray_menu)
         self.build_tray_menu()
@@ -1548,6 +1568,9 @@ class Hud(QObject):
         self.fast.stop()
         self.stop_recorder()
         self.detach(keep_choice=True)
+        if self.buddy is not None:
+            self.buddy.close_all()
+            self.buddy = None
         if self.previews is not None:
             self.previews.stop()
         if self.settings is not None:
@@ -1584,6 +1607,12 @@ class Hud(QObject):
         self.store.set(key, bool(on))
         if key.startswith("look."):
             self.write_options()
+        if key == "show.buddy" and self.buddy is not None:
+            if on:
+                self.buddy.area = None      # follow() hands it the client's window again on its next beat
+                self.guide()
+            else:
+                self.buddy.away()
         if key == "show.boxes":
             if on:
                 if self.overlay is None:
@@ -1654,6 +1683,7 @@ class Hud(QObject):
         self.say_update()
         wins = self.list_windows()
         eve_up = bool(wins)
+        QTimer.singleShot(0, self.guide)        # after this look has had its say about attaching
         # One client and nothing chosen yet: its panels go on without being asked for. With several
         # clients the pilot picks one (the window that is shown says how); and whoever chose
         # "Detach" stays detached until they attach again themselves.
@@ -1887,6 +1917,8 @@ class Hud(QObject):
         self.parts = []
         self.attached = None
         self.busy = None
+        if self.buddy is not None:
+            self.buddy.set_area(None)
         if self.previews is not None:
             self.previews.sync()            # nothing attached: the previews go too
         if not keep_choice:
@@ -2002,6 +2034,8 @@ class Hud(QObject):
             out += self.previews.widgets()
         if self.dock is not None:
             out.append(self.dock)
+        if self.buddy is not None and self.buddy.on() and self.buddy.isVisible():
+            out += [w for w in self.buddy.windows() if w.isVisible()]
         if self.menu is not None:
             out.append(self.menu)
         return out
@@ -2034,8 +2068,12 @@ class Hud(QObject):
                     break
         if target is None:          # minimised, closed, or not on this desktop
             self.hide_layers()
+            if self.buddy is not None:
+                self.buddy.set_area(None)
             return
         t = target
+        if self.buddy is not None and self.buddy.area != t:
+            self.buddy.set_area(t)
 
         # A resize whose end was never heard: half a second without movement ends it.
         if self._resized is not None and now - self._resized[1] > 0.5:
@@ -2145,6 +2183,7 @@ class Hud(QObject):
             show.triggered.connect(lambda _=False: self.toggle_boxes())
             m.addAction("Reset layout").triggered.connect(lambda _=False: self.reset_layout())
         m.addSeparator()
+        m.addAction("Show the tour again").triggered.connect(lambda _=False: self.restart_guide())
         m.addAction("Settings…").triggered.connect(lambda _=False: self.open_settings())
         m.addAction("Quit").triggered.connect(lambda _=False: self.quit())
 
@@ -2164,6 +2203,59 @@ class Hud(QObject):
         if who:
             self.store.remove("layout." + who, "rolled." + who, "dock." + who)
 
+    # ---- Hub, the helper: the tour for a new user
+
+    def guide(self):
+        """Where the tour stands, looked at every ten seconds and whenever a pilot is attached to.
+        Store key "guide": absent = not begun, 0 = waiting for a client, 1.. = that step, "done"."""
+        b = self.buddy
+        if b is None or self.quitting or not b.on():
+            return
+        stage = self.store.get("guide")
+        if stage == "done":
+            return
+        if self.attached is None:
+            if isinstance(stage, int) and stage >= 1:
+                return                      # mid-tour and detached: it carries on at the next attach
+            n = len(self.names)
+            where = "menu bar" if MAC else "system tray"
+            text = buddy.WELCOME + " " + (buddy.PICK_A_PILOT.format(n=n, menu=where) if n > 1 else buddy.WAIT_FOR_EVE)
+            self.store.set("guide", 0)
+            s = QGuiApplication.primaryScreen()
+            b.set_area(s.availableGeometry() if s else QRect(0, 0, 1440, 900))
+            if not b.said or b.said[0] != text:
+                b.hush()
+                b.queue = []
+                b.say(text, sticky=True, buttons=[("Skip the tour", self.end_guide)])
+            return
+        if not isinstance(stage, int) or stage < 1:
+            self.tour_step(1)
+        elif not b.said and not b.queue:
+            self.tour_step(stage)           # interrupted (a restart, a shout): pick the step up again
+
+    def tour_step(self, n: int):
+        b = self.buddy
+        if b is None or n > len(buddy.TOUR):
+            self.end_guide()
+            return
+        self.store.set("guide", n)
+        last = n == len(buddy.TOUR)
+        b.hush()
+        b.say(buddy.TOUR[n - 1].format(pilot=self.attached or "your pilot"), sticky=True, front=True,
+              buttons=[("Got it", self.end_guide)] if last else [("Next", lambda: self.tour_step(n + 1)), ("Skip the tour", self.end_guide)])
+
+    def end_guide(self):
+        self.store.set("guide", "done")
+        if self.buddy is not None:
+            self.buddy.hush()
+            if self.attached is None:
+                self.buddy.set_area(None)
+
+    def restart_guide(self):
+        self.store.remove("guide")
+        self.store.set("show.buddy", True)
+        self.guide()
+
     def ask_for_update(self, now: float):
         """Once a day, off the main thread: is there a newer version? The answer is picked up by tick()."""
         if now < self._update_due:
@@ -2182,6 +2274,9 @@ class Hud(QObject):
             return
         self._update_said = self.update_to
         log.info("a newer version is out: %s", self.update_to)
+        if self.buddy is not None:
+            self.buddy.say("OpenEVE %s is out." % self.update_to, tone="good", sticky=True,
+                           buttons=[("Get the update", self.get_update), ("Later", self.buddy.hush)])
         if self.store.get("update.told") != self.update_to:
             self.store.set("update.told", self.update_to)
             try:
