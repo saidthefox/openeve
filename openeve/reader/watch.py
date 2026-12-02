@@ -305,7 +305,21 @@ def hole_info(img, box):
     return out, (x0 + l * crop.width, y0 + t0 * crop.height, (r - l) * crop.width, (d - t0) * crop.height)
 
 
-LOOKED = {}          # about the last Probe Scanner read: {"by_id": the header showed the sort arrow beside ID}
+LOOKED = {}          # about the last Probe Scanner read: {"by_id": the header showed the sort arrow beside ID,
+                     # "gaps": [i, ...] where a row may stand unread between row i and row i + 1}
+
+
+def row_gaps(rows):
+    """Between which rows of a list another row may stand unread. `rows` = [(middle, height)] from
+    the top down; the answer lists i where rows i and i + 1 are further apart than neighbours are.
+    A row the reader could not make out (highlighted, half drawn, a bar behind it) leaves its place
+    empty: whatever belongs there is hidden, not gone."""
+    steps = [b[0] - a[0] for a, b in zip(rows, rows[1:])]
+    if not steps:
+        return []
+    pitch = min((d for d in steps if d > 0), default=0)
+    tall = sorted(h for _, h in rows)[len(rows) // 2]
+    return [i for i, d in enumerate(steps) if d <= 0 or d > 1.5 * pitch or d > 2.75 * tall]
 
 
 def locate_scanner(img, scale):
@@ -336,7 +350,7 @@ def scan_results(img, box):
     read = vision.read_lines(crop, min_height=0)
     if not any(re.search(r"probe\s*scanner", t, re.I) for t, _ in read[:4]):
         return None, None
-    out, low = [], 0.0
+    out, low, at = [], 0.0, []
     # The little arrow beside "ID" in the header says the list is sorted by id.
     LOOKED["by_id"] = any(re.search(r"\bID\s*[\^\u25b2\u25b3\u25b4\u25bc\u25bd\u2303A]\s+Name\b", t.replace("\t", " ")) for t, _ in read[:6])
     for t, b in read:
@@ -371,7 +385,9 @@ def scan_results(img, box):
                 or re.fullmatch(r"cosmic\s*signature", name, re.I)):
             name = ""
         out.append({"id": sig, "group": group, "name": name[:60], "metres": n * _METRES[unit]})
+        at.append((b[1] + b[3] / 2, b[3]))
         low = max(low, b[1] + b[3])
+    LOOKED["gaps"] = row_gaps(at)
     l = min(b[0] for _, b in read); t0 = min(b[1] for _, b in read); r = max(b[0] + b[2] for _, b in read)
     return out, (x0 + l * crop.width, y0 + t0 * crop.height, (r - l) * crop.width, (max(low, t0 + 0.05) - t0) * crop.height)
 
@@ -544,7 +560,8 @@ def main(where, emit, stop):
                             # `listed`: every id on show in this read, in the order shown (the
                             # recorder works out from it which known signatures are gone)
                             emit({"kind": "scan", "character": who, "system": system, "sigs": sure,
-                                  "listed": [x["id"] for x in sigs], "by_id": bool(LOOKED.get("by_id"))})
+                                  "listed": [x["id"] for x in sigs], "by_id": bool(LOOKED.get("by_id")),
+                                  "gaps": list(LOOKED.get("gaps") or [])})
             # A wormhole's Show Info window, while it is open: where it leads, what fits, how long it
             # has, how much mass. Looked for often in wormhole space and right after a hole was
             # selected (the window is only up for a moment), seldom otherwise.

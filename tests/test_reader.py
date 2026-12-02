@@ -109,6 +109,15 @@ def test_local_count_off_the_chat_tab(monkeypatch):
     assert watch.local_count(IMG) == (None, None)
 
 
+def test_room_for_an_unread_row_between_two_rows():
+    rows = lambda *ys: [(y, 0.02) for y in ys]
+    assert watch.row_gaps(rows(0.10, 0.14, 0.18, 0.22)) == []
+    assert watch.row_gaps(rows(0.10, 0.14, 0.22, 0.26)) == [1]          # one row's place is empty
+    assert watch.row_gaps(rows(0.10, 0.18, 0.26)) == [0, 1]             # every other row unread: no two are neighbours
+    assert watch.row_gaps(rows(0.10, 0.14)) == [] and watch.row_gaps(rows(0.10, 0.18)) == [0]
+    assert watch.row_gaps(rows(0.10)) == [] and watch.row_gaps([]) == []
+
+
 def test_probe_scanner_rows(monkeypatch):
     rows = ["Probe Scanner", "Scan Results 19 Filtered", "Distance ID \u25b2 Name Group Signal",
             "5.85 AU ABS-522 Cosmic Signature 0.0%", "x 2.90 AU AHD-576 Cosmic Signature 0.0%",
@@ -134,6 +143,7 @@ def test_probe_scanner_rows(monkeypatch):
     assert got["HIR-869"]["group"] == "Data Site" and got["HIR-869"]["metres"] == 154_683_000
     assert got["ABS-522"]["group"] == "" and round(got["ABS-522"]["metres"] / 1e9) == 875
     assert watch.LOOKED["by_id"] is True                                             # the sort arrow beside ID
+    assert watch.LOOKED["gaps"] == [4]                                               # the unread line after H1R-869: a row may hide there
     lines(monkeypatch, "Directional Scanner", "5.85 AU ABS-522 Cosmic Signature 0.0%")
     assert watch.scan_results(IMG, (100, 0, 1.0)) == (None, None)                    # the window is gone
 

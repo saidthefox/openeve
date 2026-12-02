@@ -51,6 +51,8 @@ SHIPS_FRESH = 45           # seconds a read of the Overview or the Directional S
 SHIPS_SAME = 900           # seconds within which a hull seen again in a system is the same sighting
 SHIPS_KEPT = 400           # sightings kept in the list of hulls seen
 MIXED = ("08", "0O", "0D", "0Q", "OQ", "OD", "5S", "1I", "6G", "8B", "2Z", "38", "69", "UV", "CG")
+GONE_READS = 3             # reads in a row a signature must be missing from its place before it is reported gone
+GONE_AGAIN = 12            # ... and for one that was reported gone and then showed again: that report was a misreading
 INFO_KEPT = 2 * 3600        # seconds a wormhole's info is kept for a later jump through that signature
 RESTART_GAP = 300          # seconds: a stop shorter than this is a restart, and what was known is taken back
 HOLE_RANGE = 8000          # metres: a wormhole this near on the probe scanner is the one being jumped
@@ -154,6 +156,8 @@ class Recorder:
         self.sig_known = {}              # system -> signature ids believed to be there (ours and the public record's)
         self.sig_asked = set()           # systems whose signatures the public record was asked for
         self.sig_missing = {}            # system -> {signature id: reads in a row it was missing from}
+        self.sig_gone = set()            # (system, signature id) reported gone by this program
+        self.sig_back = set()            # ... that then showed again: slow to be believed gone a second time
         self.sig_info = {}               # (system, signature id) -> (what its info window said, when)
         self.hole_info = {}              # character -> (system, what the wormhole's info window said, when)
         self.ships = {}                  # character -> {"overview" | "dscan": (system, {hull: how many}, note, when)}
@@ -505,7 +509,7 @@ class Recorder:
                     out["notes"][source] = note
         return out
 
-    def take_scan(self, char, system, found, listed=None, by_id=False):
+    def take_scan(self, char, system, found, listed=None, by_id=False, gaps=()):
         """A read of the Probe Scanner window that belongs to `system`: remember it, remember the
         wormhole the pilot is sitting on, and share what is new."""
         # An id that is a misreading of one already known here is that one (it would otherwise be
@@ -522,6 +526,12 @@ class Recorder:
             found = [{**x, "id": fix.get(x["id"], x["id"])} for x in found]
             listed = [fix.get(i, i) for i in listed]
         self.scan[char] = (system, found, time.time())
+        steady = {x["id"] for x in found}        # read twice in a row: ids to go by
+        for i in steady:
+            if (system, i) in self.sig_gone:     # reported gone, and here it is
+                self.sig_gone.discard((system, i))
+                self.sig_back.add((system, i))
+                log(f"signature {i} in {system} was reported gone and is on show again")
         close = [x for x in found if x["metres"] <= HOLE_RANGE and x.get("group") in ("Wormhole", "")]
         named = [x for x in close if x.get("group") == "Wormhole"] or close
         if len(named) == 1:
@@ -534,15 +544,20 @@ class Recorder:
             self.sig_told[(system, x["id"])] = (x.get("group") or "", x.get("name") or "")
         if new and share.offer(share.sigs(system, new)):
             log(f"shared: {len(new)} signatures in {system} (probe scanner)")
-        self.find_gone(char, system, found, listed or [x["id"] for x in found], by_id)
+        self.find_gone(char, system, found, listed or [x["id"] for x in found], by_id, gaps, steady)
 
-    def find_gone(self, char, system, found, listed, by_id=False):
+    def find_gone(self, char, system, found, listed, by_id=False, gaps=(), steady=None):
         """Signatures on record for this system that the scanner no longer lists are gone: completed,
         despawned, or a wormhole that closed.
 
         The window may be scrolled or small, so "not on show" proves nothing by itself. It does when
         the list is sorted by id (click the ID column): an id that belongs BETWEEN two ids on show
-        and is not there cannot be hidden by scrolling. Three reads in a row must agree."""
+        and is not there cannot be hidden by scrolling. Three reads in a row must agree.
+
+        It can still be hidden by a row the reader could not make out (while scanning, rows are
+        highlighted and redrawn all the time). So the two ids it belongs between must stand on rows
+        right under each other (`gaps`: where they do not) and both be ids read twice in a row
+        (`steady`): a misread id sits in the real one's place."""
         known = self.sig_known.get(system)
         if known is None:
             if system not in self.sig_asked:        # once per system: what the public record holds
@@ -560,7 +575,17 @@ class Recorder:
         # (fewer could be in order by chance when the list is sorted by distance).
         ordered = (listed == sorted(listed) or listed == sorted(listed, reverse=True)) and (
             len(listed) >= 5 or (by_id and len(listed) >= 2))
-        missing = {k for k in known if k not in listed and min(listed) < k < max(listed)} if ordered else set()
+        missing = set()
+        if ordered:
+            up = listed if listed == sorted(listed) else listed[::-1]
+            n = len(listed) - 1
+            loose = set(gaps) if up is listed else {n - 1 - i for i in gaps}
+            for k in known:
+                if k in listed or not up[0] < k < up[-1]:
+                    continue
+                i = max(j for j in range(n) if up[j] < k)            # it belongs between up[i] and up[i + 1]
+                if i not in loose and (steady is None or (up[i] in steady and up[i + 1] in steady)):
+                    missing.add(k)
         count = self.sig_missing.setdefault(system, {})
         for k in list(count):
             if k not in missing:
@@ -568,11 +593,12 @@ class Recorder:
         out = []
         for k in missing:
             count[k] = count.get(k, 0) + 1
-            if count[k] >= 3:
+            if count[k] >= (GONE_AGAIN if (system, k) in self.sig_back else GONE_READS):
                 out.append(k)
         for k in out:
             known.discard(k)
             del count[k]
+            self.sig_gone.add((system, k))
             self.sig_told.pop((system, k), None)
         if out and share.offer(share.gone(system, sorted(out))):
             log(f"shared: {len(out)} signatures gone from {system}: {', '.join(sorted(out))}")
@@ -682,7 +708,7 @@ class Recorder:
                         self.scan_held[char] = (found, time.time(), first)
                         continue
                 self.scan_held.pop(char, None)
-                self.take_scan(char, system, found, e.get("listed"), bool(e.get("by_id")))
+                self.take_scan(char, system, found, e.get("listed"), bool(e.get("by_id")), e.get("gaps") or ())
             elif e.get("kind") == "ships":          # hulls in the Overview / Directional Scanner (never who flies them)
                 self.take_ships(e.get("character") or "", e.get("system") or "", e.get("source") or "",
                                 e.get("ships") or {}, e.get("note") or "")

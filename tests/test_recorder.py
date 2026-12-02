@@ -132,6 +132,45 @@ def test_a_signature_missing_between_two_on_show_is_gone(monkeypatch):
     assert gone() == []
 
 
+def test_a_signature_hidden_by_an_unread_row_is_not_gone(monkeypatch):
+    """While scanning, rows are highlighted and redrawn, and the reader misses one now and then: the
+    same signature was reported gone and back several times in ten minutes (IZO-769, 2026-12-01)."""
+    sent = []
+    monkeypatch.setattr(recorder.share, "offer", lambda reports: sent.extend(reports) or len(reports))
+    monkeypatch.setattr(recorder.share, "known_sigs", lambda system: set())
+    rec = recorder.Recorder({"hub": "", "token": "", "screen_read": False})
+    rec.started = True
+    row = lambda i: {"id": i, "group": "", "name": "", "metres": 1e11}
+    gone = lambda: [r["subject"] for r in sent if r["kind"] == "gone"]
+    ids = ["AAA-111", "BBB-222", "IZO-769", "PPP-444", "ZZZ-999"]
+    rest = [i for i in ids if i != "IZO-769"]
+
+    def look(listed, gaps=(), steady=None):
+        rec.take_scan("P", "J103404", [row(i) for i in (steady or listed)], list(listed), True, gaps)
+
+    look(ids)
+    for _ in range(6):                                  # its row unread: the rows either side stand two rows apart
+        look(rest, gaps=[1])
+    assert gone() == []
+    for _ in range(6):                                  # the same with the list sorted the other way round
+        look(rest[::-1], gaps=[1])
+    assert gone() == []
+    for _ in range(6):                                  # read as another id, not seen twice yet: that is its row
+        look(["AAA-111", "BBB-222", "IZX-769", "PPP-444", "ZZZ-999"], steady=rest)
+    assert gone() == []
+    for _ in range(3):                                  # really gone: its neighbours stand right under each other
+        look(rest)
+    assert gone() == ["IZO-769"]
+    sent.clear()
+    look(ids)                                           # ... and there it is again: that report was wrong
+    for _ in range(6):
+        look(rest)
+    assert gone() == []                                 # so it takes far more to say it a second time
+    for _ in range(6):
+        look(rest)
+    assert gone() == ["IZO-769"]
+
+
 def test_what_the_info_window_said_goes_with_the_jump(monkeypatch):
     sent = []
     monkeypatch.setattr(recorder.share, "offer", lambda reports: sent.extend(reports) or len(reports))
