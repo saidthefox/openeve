@@ -65,6 +65,9 @@ function stubs(systems, ghosts, idx, x, y) {
 // opts: {focus: system name, box: {w,h} px (overlay: fixed size, cropped round the focus), pxW: expected width,
 //        metric: key of METRICS, layout: key of LAYOUTS, sysHref(name), regionHref(name), newTab}
 // Returns a div holding the SVG, with .setMetric(key), .zoomBy(factor), .resetView(); or null when there is nothing to draw.
+// "2 Astrahus, 1 Athanor" for a system's structures on record
+export const typesText = sy => Object.entries(sy.types || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, n]) => `${n} ${t}`).join(', ') || String(sy.structures || 0);
+
 export function regionMap(data, opts = {}) {
   const systems = data.systems || [];
   const gates = data.gates || [];
@@ -160,7 +163,7 @@ export function regionMap(data, opts = {}) {
     // Marks are drawn at the recipe's sizes (one map unit = one pixel) while the zoom is near 1:1.
     // Zoomed far out they stop shrinking at 70%, zoomed in they stop growing at 115%, so zooming in buys room.
     hovered = null;
-    if (L.schematic) { drawSchematic({ svg, s, systems, edges, L, fi, metric: METRICS[metric], link, opts }); setVB(); return; }
+    if (L.schematic) { drawSchematic({ svg, s, systems, edges, L, fi, metric: METRICS[metric], link, opts }); setVB(); marks(); return; }
     k = Math.min(1.15, Math.max(0.7, 1 / v.u)) * v.u;
     const m = METRICS[metric];
     let max = 0;
@@ -187,7 +190,7 @@ export function regionMap(data, opts = {}) {
       if (sy.jumps != null) bits.push(`last hour: ${sy.jumps} jumps, ${sy.ship_kills || 0} ship kills, ${sy.npc_kills || 0} NPC kills`);
       if (sy.offices) bits.push(`${sy.offices} customs offices on record`);
       else if (sy.checked) bits.push('looked at, no customs offices seen');
-      if (sy.structures) bits.push(`${sy.structures} structures on record`);
+      if (sy.structures) bits.push(`structures on record: ${typesText(sy)}`);
       const g = s('g', {}, s('title', {}, bits.join(' · ')));
       const mv = m ? sy[m.key] || 0 : 0;
       if (mv > 0) gR.append(s('circle', { cx: f(X), cy: f(Y), r: f((12.5 + 8.5 * Math.sqrt(mv / max)) * k), fill: col, stroke: col, 'stroke-width': f(1.4 * k) }));
@@ -206,6 +209,17 @@ export function regionMap(data, opts = {}) {
     });
     svg.replaceChildren(defs, gE, gS, gR, gN);
     setVB();
+    marks();
+  }
+
+  // Picking systems out (say, those with a Fortizar): the ones that fit stand out, the rest fade.
+  let pick = typeof opts.pick === 'function' ? opts.pick : null;
+  function marks() {
+    svg.classList.toggle('picking', !!pick);
+    for (const a of svg.querySelectorAll('a[data-i]')) {
+      const sy = systems[+a.getAttribute('data-i')], hit = !!(pick && sy && pick(sy));
+      a.classList.toggle('hit', hit); a.classList.toggle('miss', !!pick && !hit);
+    }
   }
 
   // hover: bigger node, stronger glow, larger name
@@ -287,6 +301,7 @@ export function regionMap(data, opts = {}) {
   }
 
   wrap.setMetric = name => { metric = METRICS[name] === undefined ? 'none' : name; draw(); };
+  wrap.setPick = fn => { pick = typeof fn === 'function' ? fn : null; marks(); };
   wrap.zoomBy = factor => zoomAt(pxW / 2, pxH / 2, factor);
   wrap.resetView = () => { views.delete(vkey); touched = false; v = home(); draw(); };
   wrap.fitAll = () => { whole = true; v = home(); whole = false; keep(); draw(); };

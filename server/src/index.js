@@ -625,6 +625,13 @@ async function answer(url, path, env, ctx) {
           const rows = (await env.DB.prepare(`SELECT system_id, kind, COUNT(*) n, MAX(seen_at) latest, MAX(CASE WHEN kind='pilots' THEN value END) pilots FROM facts WHERE system_id IN (${part.map(() => "?").join(",")}) GROUP BY system_id, kind`).bind(...part).all()).results;
           for (const r of rows) (facts[r.system_id] ||= {})[r.kind] = r;
         }
+        // which kinds of structure each system has on record ({Astrahus: 2, Athanor: 1}): the map can show a kind
+        const types = {};
+        for (let i = 0; i < ids.length; i += 90) {
+          const part = ids.slice(i, i + 90);
+          const rows = (await env.DB.prepare(`SELECT system_id, value, COUNT(*) n FROM facts WHERE kind='structure' AND system_id IN (${part.map(() => "?").join(",")}) GROUP BY system_id, value`).bind(...part).all()).results;
+          for (const r of rows) if (r.value) (types[r.system_id] ||= {})[r.value] = r.n;
+        }
         const fresh = iso(new Date(Date.now() - FRESH_PILOTS * 1e3)), api = await feeds(env, ctx);
         const gates = [], out = [];
         for (const s of reg.systems) for (const b of neighbours(s.id)) {
@@ -634,7 +641,7 @@ async function answer(url, path, env, ctx) {
         return json({ region: reg.name, eve_at: api.at, gates, out, systems: reg.systems.map(s => {
           const f = facts[s.id] || {};
           return { id: s.id, name: s.name, x: s.x, y: s.y, security: s.security, sec: s.sec, constellation: s.constellation, planets: s.planets,
-            offices: f.office ? f.office.n : 0, structures: f.structure ? f.structure.n : 0,
+            offices: f.office ? f.office.n : 0, structures: f.structure ? f.structure.n : 0, types: types[s.id] || {},
             pilots: f.pilots && f.pilots.latest > fresh ? Number(f.pilots.pilots) : null,
             jumps: about(api, s.id).jumps, ship_kills: about(api, s.id).ship_kills, pod_kills: about(api, s.id).pod_kills,
             npc_kills: about(api, s.id).npc_kills, sov: about(api, s.id).sov,

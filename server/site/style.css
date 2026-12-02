@@ -99,6 +99,8 @@ svg.map .ghost rect { fill: none; stroke: var(--dim); }
 svg.map .ghost text { fill: var(--dim); }
 svg.map .ring { fill: none; stroke: var(--fg); opacity: .75; }
 svg.map .focus { fill: none; stroke: var(--accent); }
+svg.map a.miss { opacity: .22; }
+svg.map a.miss:hover { opacity: .7; }
 svg.map .mark { fill: var(--fg); }
 svg.map .cnt { font-weight: 700; }
 .legend { color: var(--faint); font-size: 12px; margin-top: 5px; }

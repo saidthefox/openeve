@@ -2,13 +2,16 @@
 // let a cache pair a new app.js with an old map.js after a deploy, which drew one layout in the other's style.
 const V = new URL(import.meta.url).search;
 const { h, a, PART, href, sysLink, regLink, ownLink, secEl, secColor, secText, classInfo, timeEl, fmt, agreeEl, reportsEl, table, section, empty, sigOf, rel, eveTime } = await import('./util.js' + V);
-const { regionMap, METRICS } = await import('./map.js' + V);
+const { regionMap, METRICS, typesText } = await import('./map.js' + V);
 const { chainMap, leftText, closing } = await import('./chain.js' + V);
 
 const API = '/v1';
 const view = document.getElementById('view');
 let mapMetric = 'jumps';
 let mapLayout = 'schematic';
+let mapPick = '';                  // which structures the map picks systems out by: '' (off), 'any', or a type ("Fortizar")
+try { mapPick = localStorage.getItem('openeve.pick') || ''; } catch {}
+const picker = v => (!v ? null : v === 'any' ? sy => sy.structures > 0 : sy => !!(sy.types && sy.types[v]));
 try { if (localStorage.getItem('openeve.layout') === 'space') mapLayout = 'space'; } catch {}
 try { const m = localStorage.getItem('openeve.metric'); if (m && m in METRICS) mapMetric = m; } catch {}
 
@@ -622,7 +625,11 @@ const pages = {
     const tot = k => sys.reduce((n, sy) => n + (sy[k] || 0), 0);
     out.append(h('div', { class: 'head' }, h('h1', null, d.region), h('div', { class: 'sub' },
       h('span', null, `${sys.length} systems`), h('span', null, `on record: ${fmt(tot('structures'))} structures, ${fmt(tot('offices'))} customs offices`))));
-    const map = regionMap(d, { layout: mapLayout, metric: mapMetric, pxW: view.clientWidth - 34, sysHref: href.system, regionHref: href.region });
+    // kinds of structure on record in this region, and in how many systems each
+    const kinds = new Map();
+    for (const sy of sys) for (const t of Object.keys(sy.types || {})) kinds.set(t, (kinds.get(t) || 0) + 1);
+    const picked = mapPick === 'any' || kinds.has(mapPick) ? mapPick : '';       // a kind this region does not have: nothing picked here
+    const map = regionMap(d, { layout: mapLayout, metric: mapMetric, pick: picker(picked), pxW: view.clientWidth - 34, sysHref: href.system, regionHref: href.region });
     if (map) {
       const drawn = map.layout === 'schematic' ? 'schematic' : 'space'; // what the map code really drew; labels follow it
       const legend = h('ul', { class: 'key' });
@@ -648,6 +655,13 @@ const pages = {
         try { localStorage.setItem('openeve.metric', mapMetric); } catch {}
         map.setMetric(mapMetric); leg(); sel.blur();
       } }, [['none', 'nothing'], ['jumps', 'jumps'], ['ship_kills', 'ship kills'], ['npc_kills', 'NPC kills'], ['pilots', 'pilots in Local']].map(([v, t]) => h('option', { value: v, selected: v === mapMetric }, t)));
+      const withAny = sys.filter(sy => sy.structures > 0).length;
+      const pk = h('select', { 'aria-label': 'Pick out systems by the structures on record there', onchange: () => {
+        mapPick = pk.value;
+        try { localStorage.setItem('openeve.pick', mapPick); } catch {}
+        map.setPick(picker(mapPick)); pk.blur();
+      } }, [['', 'all systems'], ['any', `any structure (${withAny})`], ...[...kinds].sort((a, b) => a[0].localeCompare(b[0])).map(([t, n]) => [t, `${t} (${n})`])]
+        .map(([v, t]) => h('option', { value: v, selected: v === picked }, t)));
       const lay = h('select', { 'aria-label': 'Map layout', onchange: () => {
         mapLayout = lay.value === 'space' ? 'space' : 'schematic';
         try { localStorage.setItem('openeve.layout', mapLayout); } catch {}
@@ -660,6 +674,7 @@ const pages = {
       const ms = section('Map', h('div', { class: 'mapctl' },
         h('label', null, 'Layout ', lay),
         h('label', null, drawn === 'space' ? 'Ring shows ' : 'Number shows ', sel),
+        withAny ? h('label', { title: 'Systems with such a structure on record stand out; the rest fade' }, 'Structures ', pk) : null,
         d.eve_at ? h('span', { class: 'small' }, 'EVE figures from ', timeEl(d.eve_at)) : null,
         h('span', { class: 'zoom' }, btn('+', 'Zoom in', () => map.zoomBy(0.7)), btn('\u2212', 'Zoom out', () => map.zoomBy(1 / 0.7)), btn('Fit', 'Show the whole region', () => map.fitAll()))), map, legend);
       ms.className = 'mapsec';
@@ -673,7 +688,7 @@ const pages = {
       { label: 'Constellation', val: s => s.constellation, cell: s => s.constellation || null },
       { label: 'Planets', num: true, val: s => s.planets, cell: s => (s.planets != null ? String(s.planets) : null) },
       { label: 'Offices', num: true, val: s => s.offices || 0, cell: s => (s.offices ? String(s.offices) : s.checked ? h('span', { class: 'dim', title: 'Looked at; no customs offices showed on the overview' }, 'none seen') : '\u2013') },
-      { label: 'Structures', num: true, val: s => s.structures || 0, cell: s => (s.structures ? String(s.structures) : null) },
+      { label: 'Structures', num: true, val: s => s.structures || 0, cell: s => (s.structures ? h('span', { title: typesText(s) }, String(s.structures)) : null) },
       { label: 'Pilots', num: true, val: s => s.pilots, cell: s => (s.pilots != null ? String(s.pilots) : null), title: 'Pilots in Local, if counted within the last hour' },
       ...(sys.some(s => s.jumps != null) ? [
         ...[['Jumps', 'jumps'], ['Ship kills', 'ship_kills'], ['Pod kills', 'pod_kills'], ['NPC kills', 'npc_kills']].map(([label, k]) =>
