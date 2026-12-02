@@ -110,6 +110,9 @@ python -m openeve
   Positions and sizes are remembered per character.
 - The small **HUD** button inside the client opens the menu: which panels to show, what the reader
   looks for, which pilot to attach to. It closes a second after the pointer leaves it.
+- **Updates:** once a day the program asks the record for the newest version's number. When there
+  is a newer one it says so once, and **Get the update** at the top of the tray menu and of the HUD
+  menu opens the download page in your browser. The program never downloads or replaces itself.
 - **Highlight boxes** draws boxes around the parts of the client the reader is looking at.
 - **Other clients** (under Show) turns on client previews. Right-click a preview for its options:
   hide a pilot, arrange in a column, size, see-through, grow under the pointer.
@@ -282,6 +285,11 @@ in `reader/` and gets a test with the text as it was read.
 `.github/workflows/build.yml` tests the program on Windows and macOS and tests the server on every
 push. It builds both programs each time, and keeps the builds for `main` and for tags. Pushing a
 tag like `v0.3.0` publishes them as a release.
+
+Programs learn of a new version from the record, not from GitHub: `server/src/release.json` holds
+the newest version's number (a test keeps it the same as the program's own), and `/v1/version`
+hands it out. So a release is announced to running programs when the server is next deployed: do
+that once the release's downloads are in place.
 
 The record's server is in `server/`; [server/README.md](server/README.md) says how to run one of
 your own. The program's settings take any record's address, so nothing ties it to this one.

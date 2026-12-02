@@ -258,5 +258,6 @@ s = await get("/v1/system/Amamake");
 assert.deepEqual(s.capitals.map(c => [c.hull, c.group, c.count, c.most, c.agree]), [["Nyx", "Supercarrier", 3, 3, 2]]);
 assert.deepEqual((await get("/v1/capitals")).capitals.map(c => [c.system, c.hull, c.count]), [["Amamake", "Nyx", 3]]);
 assert.deepEqual((await get("/v1/region/Heimatar")).systems.find(x => x.name === "Amamake").capitals, { Nyx: 3 });
+assert.match((await get("/v1/version")).version, /^\d+\.\d+\.\d+$/);
 console.log("all server checks passed");
 stop(); process.exit(0);

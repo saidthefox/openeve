@@ -34,11 +34,11 @@ from dataclasses import dataclass
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QRect, QRectF, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
 
-from openeve import config, paths, plugins
+from openeve import config, paths, plugins, update
 
 log = logging.getLogger("openeve.app")
 
@@ -1232,6 +1232,13 @@ class OptionsMenu(QWidget):
             b.toggled.connect(lambda on, key=key: hud.option_toggled(key, on))
             box.addWidget(b)
 
+        if hud.update_to:
+            up = QPushButton("Get the update: %s" % hud.update_to, self)
+            up.setFocusPolicy(Qt.NoFocus)
+            up.setStyleSheet("color: #73ccff; font-weight: 600;")
+            up.clicked.connect(lambda _=False: QTimer.singleShot(0, hud.get_update))
+            box.addWidget(up)
+            box.addSpacing(6)
         box.addWidget(QLabel("SHOW", self))
         for key, title in SHOW:
             check("show." + key, title)
@@ -1454,6 +1461,9 @@ class Hud(QObject):
         self._list_error = ""
         self.tray = QSystemTrayIcon(tray_icon(), self)
         self.tray_menu = QMenu()
+        self.update_to = ""                 # a newer version's number, once the daily question found one
+        self._update_due = time.time() + update.FIRST
+        self._update_said = ""
         self.slow = QTimer(self)
         self.fast = QTimer(self)
 
@@ -1640,6 +1650,8 @@ class Hud(QObject):
         """Every ten seconds: is EVE there at all, and should the detached panel be up."""
         if self.quitting or self.panel is None:
             return
+        self.ask_for_update(time.time())
+        self.say_update()
         wins = self.list_windows()
         eve_up = bool(wins)
         # One client and nothing chosen yet: its panels go on without being asked for. With several
@@ -2100,6 +2112,9 @@ class Hud(QObject):
     def build_tray_menu(self):
         m = self.tray_menu
         m.clear()
+        if self.update_to:
+            m.addAction("Get the update: OpenEVE %s" % self.update_to).triggered.connect(lambda _=False: self.get_update())
+            m.addSeparator()
         wins = self.list_windows()
         names = list(self.names)
         unnamed = sum(1 for w in wins if not w.character)
@@ -2148,6 +2163,38 @@ class Hud(QObject):
         who = self.attached
         if who:
             self.store.remove("layout." + who, "rolled." + who, "dock." + who)
+
+    def ask_for_update(self, now: float):
+        """Once a day, off the main thread: is there a newer version? The answer is picked up by tick()."""
+        if now < self._update_due:
+            return
+        self._update_due = now + update.EVERY
+
+        def work():
+            found = update.check()
+            if found:
+                self.update_to = found
+        threading.Thread(target=work, daemon=True, name="update").start()
+
+    def say_update(self):
+        """Tell the user once per version, with a notice from the tray; the menus carry the line after that."""
+        if not self.update_to or self._update_said == self.update_to or self.quitting:
+            return
+        self._update_said = self.update_to
+        log.info("a newer version is out: %s", self.update_to)
+        if self.store.get("update.told") != self.update_to:
+            self.store.set("update.told", self.update_to)
+            try:
+                self.tray.showMessage("OpenEVE %s is out" % self.update_to, "Choose \"Get the update\" in the OpenEVE menu to open the download page.",
+                                      QSystemTrayIcon.Information, 12000)
+            except Exception:
+                pass
+
+    def get_update(self):
+        """Open the download page in the browser. The program never fetches or replaces itself."""
+        url = update.page()
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
 
     def open_settings(self):
         if self.quitting:

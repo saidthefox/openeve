@@ -26,7 +26,8 @@
 import { BY_ID, COUNT, REGIONS, distances, hole, neighbours, node, routeDestination, scoutLinks, system, thera, wormhole } from "./space.js";
 import { about, feeds, refresh, isFreeport } from "./feeds.js";
 import { DED_NAMES, notable } from "./notable.js";
-import CAPITALS from "./capitals.json" with { type: "json" };             // hull -> group, for every capital hull: made from EVE's public list of ships
+import CAPITALS from "./capitals.json" with { type: "json" };
+import RELEASE from "./release.json" with { type: "json" };     // the newest version of the program that is out: programs ask once a day             // hull -> group, for every capital hull: made from EVE's public list of ships
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI",
   "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV"];
@@ -702,6 +703,7 @@ async function answer(url, path, env, ctx) {
             latest: [f.office, f.structure, f.pilots, f.sig, f.checked].filter(Boolean).map(x => x.latest).sort().pop() || null };
         }) }, 200, 30);
       }
+      if (path === "/v1/version") return json({ version: RELEASE.version, page: "/?get" }, 200, 600);
       if (path === "/v1/capitals") {        // every capital seen on grid in the last quarter of an hour
         return json({ within_seconds: CAPITAL_FRESH, capitals: (await capitalsNow(env)).map(({ system_id, ...c }) => {
           const s = BY_ID.get(system_id); return { system: s.name, region: s.region, security: s.security, sec: s.sec, ...c }; }) }, 200, 30);
