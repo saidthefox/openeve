@@ -68,7 +68,10 @@ const iso = d => d.toISOString().slice(0, 19) + "Z";
 const FRESH_PATHS = ["/v1/system/", "/v1/chain/", "/v1/panel/"];
 const KEY_PARAMS = ["owner", "from", "to", "text", "full", "depth"];   // any other ?x=y does not make a new copy
 const DUMP_AGE = 23 * 3600e3;        // the daily file is made again by the hourly job once it is this old
-const TOTALS_AGE = 3 * 3600e3;       // the front page's totals count every row: counted this often, and saved
+// The front page's totals count every row: counted this often, and saved. Hours on a database that charges by the row
+// read; a server of your own (node.mjs) sets TOTALS_SECONDS to a minute, since its rows cost nothing.
+const TOTALS_AGE = 3 * 3600e3;
+const totalsAge = env => (Number(env.TOTALS_SECONDS) > 0 ? Number(env.TOTALS_SECONDS) * 1000 : TOTALS_AGE);
 function address(url) {          // what was asked, spelled one way
   const q = KEY_PARAMS.filter(k => url.searchParams.has(k)).map(k => k + "=" + encodeURIComponent(url.searchParams.get(k).trim().toLowerCase().slice(0, 200)));
   return url.pathname.replace(/\/+$/, "").toLowerCase() + (q.length ? "?" + q.join("&") : "");
@@ -594,7 +597,7 @@ async function answer(url, path, env, ctx) {
       }
       if (path === "/v1/overview") {          // for the front page: the busiest systems of the last hour, and what is on record in each region
         // Counting per region reads every row of facts, so it is done every few hours and the answer saved.
-        const c = await saved(env, "overview", TOTALS_AGE, async () => {
+        const c = await saved(env, "overview", totalsAge(env), async () => {
           const rows = (await env.DB.prepare("SELECT system_id, SUM(kind='office') offices, SUM(kind='structure') structures FROM facts WHERE kind IN ('office','structure','checked') GROUP BY system_id").all()).results;
           const per = {};
           for (const r of rows) {
@@ -660,7 +663,7 @@ async function answer(url, path, env, ctx) {
       }
       if (path === "/v1/stats") {
         // Counting reads every row on record, so it is done every few hours and the answer saved.
-        const t = await saved(env, "totals", TOTALS_AGE, async () => {
+        const t = await saved(env, "totals", totalsAge(env), async () => {
           const rows = (await env.DB.prepare("SELECT kind, COUNT(*) n, COUNT(DISTINCT system_id) systems, MAX(seen_at) latest FROM facts GROUP BY kind").all()).results;
           const r = await env.DB.prepare("SELECT COUNT(*) n, (SELECT COUNT(DISTINCT reporter) FROM quota) reporters FROM reports").first();
           return { facts: rows, reports: r.n, reporters: r.reporters };

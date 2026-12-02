@@ -89,7 +89,7 @@ globalThis.caches = { default: {
 } };
 
 const { default: worker } = await import("./src/index.js");
-const env = { DB };
+const env = { DB, TOTALS_SECONDS: process.env.TOTALS_SECONDS || "60" };       // counting every row costs nothing here: totals a minute old at most
 const later = () => ({ waitUntil: p => { Promise.resolve(p).catch(e => console.error("after the answer:", e && e.message || e)); }, passThroughOnException() {} });
 
 // ---- the website's files (what Workers' assets did): a known file, or index.html for any other path
