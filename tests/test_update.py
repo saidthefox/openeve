@@ -4,6 +4,8 @@ import json
 import os
 import threading
 
+import pytest
+
 from openeve import __version__, update
 
 
@@ -44,5 +46,7 @@ def test_check_asks_the_record_and_never_raises():
 def test_the_record_names_this_version():
     """server/src/release.json is what programs are told is newest: it moves with the program's own number."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if not os.path.isdir(os.path.join(here, "server")):
+        pytest.skip("a copy of the program without the server beside it")
     with open(os.path.join(here, "server", "src", "release.json"), encoding="utf-8") as f:
         assert json.load(f)["version"] == __version__
