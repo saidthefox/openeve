@@ -1606,7 +1606,7 @@ class Hud(QObject):
             return                  # follow() shows and hides the parts
         if eve_up:
             if not self.loaded:
-                url = hud_url() if config.panel_source() == "hub" else QUrl(str(config.load().get("public_url") or "")) if config.panel_source() else None
+                url = hud_url() if config.panel_source() == "hub" else QUrl(str(config.load().get("public_url") or "").rstrip("/") + "/?app") if config.panel_source() else None
                 if url is not None:
                     self.panel.web.open(url)
                     self.loaded = True

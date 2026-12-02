@@ -383,6 +383,7 @@ const needSystem = () => empty('Waiting for the current system.');
 const RELEASES = 'https://github.com/saidthefox/openeve/releases/latest';
 const DOWNLOADS = { windows: RELEASES + '/download/OpenEVE-windows.zip', macos: RELEASES + '/download/OpenEVE-macos.zip' };
 const OSNAME = { windows: 'Windows', macos: 'macOS' };
+const INAPP = document.documentElement.classList.contains('inapp');     // shown inside the program's own window
 const OS = (() => {
   const p = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
   return /win/i.test(p) ? 'windows' : /mac/i.test(p) && !navigator.maxTouchPoints ? 'macos' : null;
@@ -442,7 +443,11 @@ const pages = {
         h('p', { class: 'lede' }, 'A shared, open record of New Eden, system by system: open wormholes and scanned sites, structures and customs office owners, and how many pilots are in Local. Read from the game by players’ own programs.'),
         searchBox({ placeholder: 'Find a system or region', big: true, onPick: goPick, name: 'q' }),
         h('div', { class: 'try' }, 'Try', sysLink('Jita'), regLink('The Forge'), sysLink('Amamake'), sysLink('Thera'))),
-      h('div', { class: 'get' },
+      INAPP ? h('div', { class: 'get' },
+        h('h2', null, 'OpenEVE is running'),
+        h('p', null, 'To put the panels over your game, click ', h('b', null, 'HUD'), ' in the system tray (Windows) or the menu bar (macOS) and choose ', h('b', null, 'Attach to'), ' your character.'),
+        h('ul', { class: 'ticks' }, h('li', null, 'Drag a panel by its top strip; resize it by its edges'), h('li', null, 'The small HUD button inside the game switches panels on and off'), h('li', null, 'This window is the whole record; close it whenever you like')))
+      : h('div', { class: 'get' },
         h('h2', null, 'Add what you see'),
         h('p', null, 'A small free program that sits over your game, shows this record for the system you are in, and shares what it reads.'),
         h('div', { class: 'getrow' }, getButtons()),

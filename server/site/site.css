@@ -72,6 +72,8 @@
 .site .search.big input { padding: 13px 15px; font-size: 17px; background: var(--panel); }
 .site .try { margin-top: 9px; color: var(--faint); font-size: 13px; }
 .site .try a { margin-left: 8px; }
+.site.inapp .getbtn { display: none; }
+.site.inapp .hero .get { order: -1; }       /* in the program's window, how to attach comes first */
 .site .get { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .site .get h2 { font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--bright); margin: 0 0 4px; }
 .site .get p { color: var(--dim); font-size: 14px; margin: 0 0 14px; }
