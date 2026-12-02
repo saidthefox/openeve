@@ -191,6 +191,7 @@ export function regionMap(data, opts = {}) {
       if (sy.offices) bits.push(`${sy.offices} customs offices on record`);
       else if (sy.checked) bits.push('looked at, no customs offices seen');
       if (sy.structures) bits.push(`structures on record: ${typesText(sy)}`);
+      if (sy.free && Object.keys(sy.free).length) bits.push(`freeports: ${typesText({ types: sy.free })}`);
       const g = s('g', {}, s('title', {}, bits.join(' · ')));
       const mv = m ? sy[m.key] || 0 : 0;
       if (mv > 0) gR.append(s('circle', { cx: f(X), cy: f(Y), r: f((12.5 + 8.5 * Math.sqrt(mv / max)) * k), fill: col, stroke: col, 'stroke-width': f(1.4 * k) }));

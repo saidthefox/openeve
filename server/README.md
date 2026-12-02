@@ -92,6 +92,21 @@ npm run test:node
 
 plays the same checks at it that `npm test` plays at the Cloudflare version.
 
+### Freeports
+
+The map can pick out systems with a structure anyone may dock at, and the structures of a system are
+marked "freeport". That comes from EVE's own list of public structures (`/universe/structures/`), which
+names them by id only: a structure's name, system and type are told to a logged-in character, and
+this server has no logins. So someone who has one looks the list up and leaves the result beside the
+database as `freeports.json` (or wherever `OPENEVE_FREEPORTS` says):
+
+```json
+{"structures": [{"system_id": 30000142, "name": "Jita - Some Market", "type": "Fortizar"}]}
+```
+
+The file is read at start and again within ten minutes of changing. A structure on record counts as
+a freeport when its name is on its system's list. With no file the freeport choices do not show.
+
 To bring a record over from D1, take a copy with `tools/backup.sh` and load it into an empty file
 before the first start, as one transaction (statement by statement it takes minutes):
 `(echo 'BEGIN;'; gunzip -c <copy>.sql.gz; echo 'COMMIT;') | sqlite3 data/openeve.db`.

@@ -24,7 +24,7 @@
 // What is public is the combined picture only. Pilot NAMES are never accepted: the 'pilots' kind is
 // a number. Who reported what is stored as a one-way hash of the program's install id.
 import { BY_ID, COUNT, REGIONS, distances, hole, neighbours, node, routeDestination, scoutLinks, system, thera, wormhole } from "./space.js";
-import { about, feeds, refresh } from "./feeds.js";
+import { about, feeds, refresh, isFreeport } from "./feeds.js";
 import { DED_NAMES, notable } from "./notable.js";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI",
@@ -515,7 +515,9 @@ async function oneSystem(env, key, ctx) {
   // an owner one program reports against what two agreed on: shown as a claim until a second agrees
   const claims = (await env.DB.prepare("SELECT subject, value FROM votes WHERE kind='office' AND system_id=? AND at>? ORDER BY at DESC")
     .bind(s.id, iso(new Date(Date.now() - VOTE_HOURS * 3600e3))).all()).results;
-  return json({ system: s, wormhole: wormhole(s.name), eve: about(await feeds(env, ctx), s.id),
+  const api = await feeds(env, ctx), fp = api.freeports[s.id] || [], listed = Object.keys(api.freeports).length > 0;
+  const onRecord = rows.filter(r => r.kind === "structure").map(r => r.subject);
+  return json({ system: s, wormhole: wormhole(s.name), eve: about(api, s.id),
     connections: links,
     checked: (c => c ? { offices_seen: Number(c.value), seen_at: c.seen_at, agree: c.agree } : null)(rows.find(r => r.kind === "checked")),
     signatures: sigRows(rows.filter(r => r.kind === "sig" && r.seen_at > sigAfter), scout, s),
@@ -525,7 +527,9 @@ async function oneSystem(env, key, ctx) {
       .map(r => ({ planet: r.subject, owner: r.value, since: r.since, seen_at: r.seen_at, agree: r.agree,
         claimed: (claims.find(c => c.subject === r.subject && c.value !== r.value) || {}).value || null })),
     structures: rows.filter(r => r.kind === "structure")
-      .map(r => ({ name: r.subject, type: r.value, first_seen: r.since, seen_at: r.seen_at, agree: r.agree })) }, 200, 30);
+      .map(r => ({ name: r.subject, type: r.value, first_seen: r.since, seen_at: r.seen_at, agree: r.agree, ...(listed ? { freeport: isFreeport(fp, r.subject) } : {}) })),
+    // on EVE's list of structures open to all, and not yet seen here by a program
+    ...(listed ? { freeports: fp.filter(x => !onRecord.some(n => isFreeport([x], n))).map(([name, type]) => ({ name, type })) } : {}) }, 200, 30);
 }
 
 export default {
@@ -625,23 +629,31 @@ async function answer(url, path, env, ctx) {
           const rows = (await env.DB.prepare(`SELECT system_id, kind, COUNT(*) n, MAX(seen_at) latest, MAX(CASE WHEN kind='pilots' THEN value END) pilots FROM facts WHERE system_id IN (${part.map(() => "?").join(",")}) GROUP BY system_id, kind`).bind(...part).all()).results;
           for (const r of rows) (facts[r.system_id] ||= {})[r.kind] = r;
         }
-        // which kinds of structure each system has on record ({Astrahus: 2, Athanor: 1}): the map can show a kind
-        const types = {};
+        // which kinds of structure each system has on record ({Astrahus: 2, Athanor: 1}): the map can show a kind.
+        // With a list of freeports to hand: free = what EVE lists as open to all there, shut = on record and not on that list.
+        const api = await feeds(env, ctx), listed = Object.keys(api.freeports).length > 0;
+        const types = {}, free = {}, shut = {};
+        const count = (into, id, kind) => { const e = into[id] ||= {}; e[kind || "Structure"] = (e[kind || "Structure"] || 0) + 1; };
         for (let i = 0; i < ids.length; i += 90) {
           const part = ids.slice(i, i + 90);
-          const rows = (await env.DB.prepare(`SELECT system_id, value, COUNT(*) n FROM facts WHERE kind='structure' AND system_id IN (${part.map(() => "?").join(",")}) GROUP BY system_id, value`).bind(...part).all()).results;
-          for (const r of rows) if (r.value) (types[r.system_id] ||= {})[r.value] = r.n;
+          const rows = (await env.DB.prepare(`SELECT system_id, subject, value FROM facts WHERE kind='structure' AND system_id IN (${part.map(() => "?").join(",")})`).bind(...part).all()).results;
+          for (const r of rows) {
+            if (r.value) count(types, r.system_id, r.value);
+            if (listed && !isFreeport(api.freeports[r.system_id], r.subject)) count(shut, r.system_id, r.value);
+          }
         }
-        const fresh = iso(new Date(Date.now() - FRESH_PILOTS * 1e3)), api = await feeds(env, ctx);
+        if (listed) for (const id of ids) for (const [, kind] of api.freeports[id] || []) count(free, id, kind);
+        const fresh = iso(new Date(Date.now() - FRESH_PILOTS * 1e3));
         const gates = [], out = [];
         for (const s of reg.systems) for (const b of neighbours(s.id)) {
           if (inside.has(b)) { if (s.id < b) gates.push([s.id, b]); }
           else out.push({ from: s.id, to: b, name: BY_ID.get(b).name, region: BY_ID.get(b).region, x: BY_ID.get(b).x, y: BY_ID.get(b).y });
         }
-        return json({ region: reg.name, eve_at: api.at, gates, out, systems: reg.systems.map(s => {
+        return json({ region: reg.name, eve_at: api.at, freeports: listed, gates, out, systems: reg.systems.map(s => {
           const f = facts[s.id] || {};
           return { id: s.id, name: s.name, x: s.x, y: s.y, security: s.security, sec: s.sec, constellation: s.constellation, planets: s.planets,
             offices: f.office ? f.office.n : 0, structures: f.structure ? f.structure.n : 0, types: types[s.id] || {},
+            ...(listed ? { free: free[s.id] || {}, shut: shut[s.id] || {} } : {}),
             pilots: f.pilots && f.pilots.latest > fresh ? Number(f.pilots.pilots) : null,
             jumps: about(api, s.id).jumps, ship_kills: about(api, s.id).ship_kills, pod_kills: about(api, s.id).pod_kills,
             npc_kills: about(api, s.id).npc_kills, sov: about(api, s.id).sov,

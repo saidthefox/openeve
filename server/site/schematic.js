@@ -49,6 +49,7 @@ export function drawSchematic({ svg, s, systems, edges, L, fi, metric, link, opt
     if (sy.offices) bits.push(`${sy.offices} customs offices on record`);
     else if (sy.checked) bits.push('looked at, no customs offices seen');
     if (sy.structures) bits.push(`structures on record: ${Object.entries(sy.types || {}).map(([t, n]) => `${n} ${t}`).join(', ') || sy.structures}`);
+    if (sy.free && Object.keys(sy.free).length) bits.push(`freeports: ${Object.entries(sy.free).map(([t, n]) => `${n} ${t}`).join(', ')}`);
     const g = s('g', { class: i === fi ? 'sysbox on' : 'sysbox' }, s('title', {}, bits.join(' · ')));
     if (i === fi) g.append(s('rect', { class: 'focus', x: f(left - 4), y: f(top - 4), width: BW + 8, height: BH + 8, rx: 7, 'stroke-width': 2 }));
     g.append(s('rect', { class: 'box', x: f(left), y: f(top), width: BW, height: BH, rx: 4, stroke: col }));

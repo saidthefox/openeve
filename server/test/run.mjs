@@ -2,15 +2,19 @@
 // way the program does. Asks EVE's public API whether owner names are real corporations.
 import { spawn, execSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { rmSync, mkdtempSync } from "node:fs";
+import { rmSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // SERVER=node runs the same checks against node.mjs, the server as it runs on a machine of your own.
 const port = 8791, base = `http://127.0.0.1:${port}`;
 let dev;
 if (process.env.SERVER === "node") {
   const db = join(mkdtempSync(join(tmpdir(), "openeve-")), "test.db");
+  // a list of freeports beside the database, as someone with an EVE login would leave it: one seen by a program, one not
+  writeFileSync(join(dirname(db), "freeports.json"), JSON.stringify({ structures: [
+    { system_id: 30004295, name: "Keba - Test Fort", type: "Astrahus" }, { system_id: 30004295, name: "Keba - Open Market", type: "Fortizar" },
+    { system_id: 30002053, name: "Hek - Open Yard For Everyone", type: "Athanor" }] }));
   dev = spawn(process.execPath, ["node.mjs"], { stdio: "ignore", detached: true, env: { ...process.env, PORT: String(port), OPENEVE_DB: db } });
 } else {
   rmSync(".wrangler/state", { recursive: true, force: true });
@@ -38,6 +42,10 @@ assert.equal(r.status, 200); assert.equal(r.taken, 3, JSON.stringify(r)); assert
 let s = await get("/v1/system/Keba");
 assert.deepEqual(s.offices.map(o => [o.planet, o.owner, o.agree]), [["Keba VI", "InterBus", 1]]);   // EVE's own spelling
 assert.deepEqual(s.structures.map(x => [x.name, x.type]), [["Keba - Test Fort", "Astrahus"]]);
+if (process.env.SERVER === "node") {            // the freeport list: only the server on a machine of your own reads one
+  assert.equal(s.structures[0].freeport, true);
+  assert.deepEqual(s.freeports, [{ name: "Keba - Open Market", type: "Fortizar" }]);
+} else assert.equal(s.freeports, undefined);
 assert.equal(s.pilots.count, 13); assert.equal(s.pilots.fresh, true);
 
 r = await post(A, [{ kind: "office", system: "Keba", subject: "Keba VI", value: "InterBus", at: now() }]);
@@ -232,5 +240,12 @@ assert.equal(await who("/v1/system/Keba", "https://example.com"), null, "another
 assert.equal(await who("/v1/system/Keba", "https://openeve.space"), "https://openeve.space");
 assert.equal(await who("/v1/system/Keba"), null);
 assert.equal(await who("/data/latest.json", "https://example.com"), "*", "any page may read the daily file");
+if (process.env.SERVER === "node") {            // the map's freeport figures: what EVE lists there, and what is on record and not listed
+  r = await post(A, [{ kind: "structure", system: "Hek", subject: "Hek - Private Yard", value: "raitaru", at: now() },
+    { kind: "structure", system: "Hek", subject: "Hek - Open Yard F", value: "athanor", at: now() }]);          // a name the overview cut short
+  assert.equal(r.taken, 2, JSON.stringify(r));
+  const k = (await get("/v1/region/Metropolis")).systems.find(x => x.name === "Hek");
+  assert.deepEqual([k.types, k.free, k.shut], [{ Raitaru: 1, Athanor: 1 }, { Athanor: 1 }, { Raitaru: 1 }], JSON.stringify(k));
+}
 console.log("all server checks passed");
 stop(); process.exit(0);

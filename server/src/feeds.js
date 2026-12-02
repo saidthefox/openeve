@@ -54,7 +54,7 @@ export async function refresh(env) {
 export async function feeds(env, ctx) {
   if (memo.data && Date.now() - memo.at < 5 * 60e3) return memo.data;
   const rows = (await env.DB.prepare("SELECT name, at, body FROM feeds").all()).results;
-  const data = { activity: {}, sov: {}, fw: {}, incursions: {}, at: null };
+  const data = { activity: {}, sov: {}, fw: {}, incursions: {}, freeports: {}, at: null };
   for (const r of rows) { data[r.name] = JSON.parse(r.body); if (r.name === "activity") data.at = r.at; }
   if (data.at) memo = { at: Date.now(), data };         // an empty copy is not worth remembering
   if ((!data.at || Date.now() - Date.parse(data.at) > MAX_AGE) && ctx) ctx.waitUntil(refresh(env).catch(() => {}));
@@ -67,4 +67,31 @@ export function about(data, id) {
   return { at: data.at, jumps: a ? a[0] : 0, ship_kills: a ? a[1] : 0, pod_kills: a ? a[2] : 0, npc_kills: a ? a[3] : 0,
     sov: data.sov[id] || null, fw: fw ? { occupier: fw[0], contested: fw[1], percent: fw[2] } : null,
     incursion: data.incursions[id] || null };
+}
+
+// ---- freeports: the structures EVE lists as open for anyone to dock at ----
+// EVE's public API gives that list as bare ids; a structure's name, system and type are only told to a
+// logged-in character, and this server has no logins. So the list comes from outside, already looked up,
+// and is kept whole as one more document: system id -> [[name, type], ...].
+const letters = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Store a looked-up list: {structures: [{system_id, name, type}, ...]}. Returns how many were kept. */
+export async function putFreeports(env, doc) {
+  const by = {};
+  let n = 0;
+  for (const x of (doc && doc.structures) || []) {
+    const id = Number(x && x.system_id), name = String((x && x.name) || "").trim().slice(0, 120);
+    if (!Number.isInteger(id) || !name || n >= 20000) continue;
+    (by[id] ||= []).push([name, String(x.type || "").trim().slice(0, 40)]); n++;
+  }
+  await env.DB.prepare("INSERT OR REPLACE INTO feeds(name, at, body) VALUES(?,?,?)").bind("freeports", new Date().toISOString().slice(0, 19) + "Z", JSON.stringify(by)).run();
+  memo = { at: 0, data: null };
+  return n;
+}
+
+/** Is a structure of this name, as a program read it in a system, on that system's list? The overview
+ *  cuts long names short, so a long enough beginning counts. */
+export function isFreeport(list, name) {
+  const want = letters(name);
+  return !!want && (list || []).some(([n]) => { const have = letters(n); return have === want || (want.length >= 12 && have.startsWith(want)); });
 }

@@ -4,6 +4,7 @@
 //   OPENEVE_DB     the file (default ./data/openeve.db; made, and brought up to date, on start)
 //   PORT, HOST     where to listen (default 8787 on 127.0.0.1)
 //   OPENEVE_SNAPSHOTS  "0" for no daily copy of the record in snapshots/ beside it (the last seven are kept)
+//   OPENEVE_FREEPORTS  a file listing the structures open to all (default freeports.json beside the database; see README)
 //   OPENEVE_SITE   "0" to answer /v1 and /data only and leave the website's files to something else
 // Nothing here is needed on Cloudflare; `wrangler deploy` never reads this file.
 // It gives src/index.js the three things Workers gave it: a database with D1's calls, a cache, and the hourly call.
@@ -89,6 +90,7 @@ globalThis.caches = { default: {
 } };
 
 const { default: worker } = await import("./src/index.js");
+const { putFreeports } = await import("./src/feeds.js");
 const env = { DB, TOTALS_SECONDS: process.env.TOTALS_SECONDS || "60" };       // counting every row costs nothing here: totals a minute old at most
 const later = () => ({ waitUntil: p => { Promise.resolve(p).catch(e => console.error("after the answer:", e && e.message || e)); }, passThroughOnException() {} });
 
@@ -150,6 +152,21 @@ function snapshot() {
 }
 const daily = () => { try { snapshot(); } catch (e) { console.error("snapshot:", e && e.message || e); } };
 daily();
+
+// ---- freeports: a list someone with an EVE login made, left as a file beside the database; read when it changes
+const FREE = resolve(process.env.OPENEVE_FREEPORTS || join(dirname(FILE), "freeports.json"));
+let freeRead = 0;
+async function freeports() {
+  try {
+    if (!existsSync(FREE)) return;
+    const changed = statSync(FREE).mtimeMs;
+    if (changed === freeRead) return;
+    const n = await putFreeports(env, JSON.parse(readFileSync(FREE, "utf8")));
+    freeRead = changed;
+    console.log("freeports", n);
+  } catch (e) { console.error("freeports:", e && e.message || e); }
+}
+freeports(); setInterval(freeports, 10 * 60e3).unref();
 
 const hourly = () => { daily(); return worker.scheduled({ scheduledTime: Date.now(), cron: "7 * * * *" }, env, later()).catch(e => console.error("hourly:", e && e.message || e)); };
 const next = () => { const d = new Date(); d.setUTCMinutes(7, 0, 0); if (d <= new Date()) d.setUTCHours(d.getUTCHours() + 1); return d - Date.now(); };

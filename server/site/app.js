@@ -11,7 +11,15 @@ let mapMetric = 'jumps';
 let mapLayout = 'schematic';
 let mapPick = '';                  // which structures the map picks systems out by: '' (off), 'any', or a type ("Fortizar")
 try { mapPick = localStorage.getItem('openeve.pick') || ''; } catch {}
-const picker = v => (!v ? null : v === 'any' ? sy => sy.structures > 0 : sy => !!(sy.types && sy.types[v]));
+let mapFree = '';                  // and by who may dock: '' (either), 'free' (EVE lists it as open to all) or 'shut' (it does not)
+try { mapFree = localStorage.getItem('openeve.free') || ''; } catch {}
+const some = o => !!o && Object.keys(o).length > 0;
+// does a system have a structure of this kind ('any' for every kind) that fits the freeport choice?
+const hasKind = (sy, v, fr) => {
+  const one = o => (v === 'any' ? some(o) : !!(o && o[v]));
+  return fr === 'free' ? one(sy.free) : fr === 'shut' ? one(sy.shut) : (v === 'any' ? sy.structures > 0 : one(sy.types)) || one(sy.free);
+};
+const picker = (v, fr) => (!v && !fr ? null : sy => hasKind(sy, v || 'any', fr));
 try { if (localStorage.getItem('openeve.layout') === 'space') mapLayout = 'space'; } catch {}
 try { const m = localStorage.getItem('openeve.metric'); if (m && m in METRICS) mapMetric = m; } catch {}
 
@@ -189,17 +197,21 @@ function officesTable(d, compact) {
   cols.push({ label: compact ? '' : 'Reports', num: true, val: compact ? null : r => r.agree, cell: r => agreeEl(r.agree) });
   return table('offices', cols, rows);
 }
+// a system's structures: those a program has seen, then the ones only EVE's list of freeports names
+const structRows = d => [...(d.structures || []), ...(d.freeports || []).map(x => ({ ...x, freeport: true, listed: true }))];
 function structuresTable(d, compact) {
-  const rows = d.structures || [];
+  const rows = structRows(d);
   if (!rows.length) return empty('No structures on record for this system yet.');
   const name = d.system && d.system.name;
   const cols = [
     { label: 'Structure', val: r => r.name, wrap: true, cell: r => (compact ? shortStruct(r.name, name) : String(r.name)) },
     { label: 'Type', val: r => r.type || null, cell: r => r.type || null },
   ];
-  if (!compact) cols.push({ label: 'First seen', val: r => r.first_seen, cell: r => timeEl(r.first_seen) });
-  cols.push({ label: 'Last seen', val: r => r.seen_at, cell: r => timeEl(r.seen_at) });
-  cols.push({ label: compact ? '' : 'Reports', num: true, val: compact ? null : r => r.agree, cell: r => agreeEl(r.agree) });
+  if (rows.some(r => r.freeport)) cols.push({ label: 'Docking', val: r => (r.freeport ? 'freeport' : null),
+    cell: r => (r.freeport ? h('span', { class: 'tag', title: 'EVE lists it as open for anyone to dock at' }, 'freeport') : null) });
+  if (!compact) cols.push({ label: 'First seen', val: r => r.first_seen, cell: r => (r.listed ? null : timeEl(r.first_seen)) });
+  cols.push({ label: 'Last seen', val: r => r.seen_at || null, cell: r => (r.listed ? h('span', { class: 'small', title: 'On EVE\'s list of structures open to all; no program has seen it here yet' }, 'EVE\'s list') : timeEl(r.seen_at)) });
+  cols.push({ label: compact ? '' : 'Reports', num: true, val: compact ? null : r => r.agree || null, cell: r => (r.listed ? null : agreeEl(r.agree)) });
   return table('structures', cols, rows);
 }
 function wormholeBlock(w, compact) {
@@ -583,9 +595,9 @@ const pages = {
       ? [connTable('conns', conns, name), h('p', { class: 'small' }, a(href.chain(name), 'Chain map from here'))]
       : empty('No open wormhole connections on record for this system.')));
     const missing = [];
-    const hasOff = (d.offices || []).length || (d.checked && d.checked.offices_seen === 0), hasStr = (d.structures || []).length;
+    const hasOff = (d.offices || []).length || (d.checked && d.checked.offices_seen === 0), hasStr = structRows(d).length;
     const offSec = hasOff ? section(`Customs offices${d.offices && d.offices.length ? ' · ' + d.offices.length : ''}`, officesTable(d)) : null;
-    const strSec = hasStr ? section(`Structures · ${d.structures.length}`, structuresTable(d)) : null;
+    const strSec = hasStr ? section(`Structures · ${structRows(d).length}`, structuresTable(d)) : null;
     if (!hasOff) missing.push('customs offices');
     if (!hasStr) missing.push('structures');
     if (offSec && strSec) out.append(h('div', { class: 'grid2' }, offSec, strSec));
@@ -626,10 +638,15 @@ const pages = {
     out.append(h('div', { class: 'head' }, h('h1', null, d.region), h('div', { class: 'sub' },
       h('span', null, `${sys.length} systems`), h('span', null, `on record: ${fmt(tot('structures'))} structures, ${fmt(tot('offices'))} customs offices`))));
     // kinds of structure on record in this region, and in how many systems each
-    const kinds = new Map();
-    for (const sy of sys) for (const t of Object.keys(sy.types || {})) kinds.set(t, (kinds.get(t) || 0) + 1);
+    const free = d.freeports ? mapFree : '';                 // no list of freeports on this server: no such choice
+    const kindsNow = fr => {
+      const k = new Map();
+      for (const sy of sys) for (const t of new Set([...Object.keys(sy.types || {}), ...Object.keys(sy.free || {})])) if (hasKind(sy, t, fr)) k.set(t, (k.get(t) || 0) + 1);
+      return k;
+    };
+    const kinds = kindsNow('');
     const picked = mapPick === 'any' || kinds.has(mapPick) ? mapPick : '';       // a kind this region does not have: nothing picked here
-    const map = regionMap(d, { layout: mapLayout, metric: mapMetric, pick: picker(picked), pxW: view.clientWidth - 34, sysHref: href.system, regionHref: href.region });
+    const map = regionMap(d, { layout: mapLayout, metric: mapMetric, pick: picker(picked, free), pxW: view.clientWidth - 34, sysHref: href.system, regionHref: href.region });
     if (map) {
       const drawn = map.layout === 'schematic' ? 'schematic' : 'space'; // what the map code really drew; labels follow it
       const legend = h('ul', { class: 'key' });
@@ -655,13 +672,35 @@ const pages = {
         try { localStorage.setItem('openeve.metric', mapMetric); } catch {}
         map.setMetric(mapMetric); leg(); sel.blur();
       } }, [['none', 'nothing'], ['jumps', 'jumps'], ['ship_kills', 'ship kills'], ['npc_kills', 'NPC kills'], ['pilots', 'pilots in Local']].map(([v, t]) => h('option', { value: v, selected: v === mapMetric }, t)));
-      const withAny = sys.filter(sy => sy.structures > 0).length;
+      const withAny = sys.some(sy => hasKind(sy, 'any', ''));
+      let fr = free;
       const pk = h('select', { 'aria-label': 'Pick out systems by the structures on record there', onchange: () => {
         mapPick = pk.value;
         try { localStorage.setItem('openeve.pick', mapPick); } catch {}
-        map.setPick(picker(mapPick)); pk.blur();
-      } }, [['', 'all systems'], ['any', `any structure (${withAny})`], ...[...kinds].sort((a, b) => a[0].localeCompare(b[0])).map(([t, n]) => [t, `${t} (${n})`])]
-        .map(([v, t]) => h('option', { value: v, selected: v === picked }, t)));
+        map.setPick(picker(mapPick, fr)); pk.blur();
+      } });
+      // the choices, each with how many systems fit it under the freeport boxes as they stand
+      const fill = () => {
+        const k = kindsNow(fr), now = pk.value || picked;
+        pk.replaceChildren(...[['', 'all systems'], ['any', `any structure (${sys.filter(sy => hasKind(sy, 'any', fr)).length})`],
+          ...[...kinds].sort((a, b) => a[0].localeCompare(b[0])).map(([t]) => [t, `${t} (${k.get(t) || 0})`])]
+          .map(([v, t]) => h('option', { value: v, selected: v === now }, t)));
+      };
+      fill();
+      const box = (which, text, title) => {
+        const i = h('input', { type: 'checkbox', checked: fr === which || undefined, onchange: () => {
+          const a = boxes[0].checked, b = boxes[1].checked;
+          fr = a === b ? '' : a ? 'free' : 'shut';          // both ticked is the same as neither: every structure
+          mapFree = fr;
+          try { localStorage.setItem('openeve.free', mapFree); } catch {}
+          fill(); map.setPick(picker(pk.value, fr));
+        } });
+        boxes.push(i);
+        return h('label', { class: 'tick', title }, i, ' ' + text);
+      };
+      const boxes = [];
+      const ticks = d.freeports ? [box('free', 'Freeport', 'Structures EVE lists as open for anyone to dock at'),
+        box('shut', 'Not freeport', 'Structures on record that are not on that list')] : [];
       const lay = h('select', { 'aria-label': 'Map layout', onchange: () => {
         mapLayout = lay.value === 'space' ? 'space' : 'schematic';
         try { localStorage.setItem('openeve.layout', mapLayout); } catch {}
@@ -675,6 +714,7 @@ const pages = {
         h('label', null, 'Layout ', lay),
         h('label', null, drawn === 'space' ? 'Ring shows ' : 'Number shows ', sel),
         withAny ? h('label', { title: 'Systems with such a structure on record stand out; the rest fade' }, 'Structures ', pk) : null,
+        withAny ? ticks : null,
         d.eve_at ? h('span', { class: 'small' }, 'EVE figures from ', timeEl(d.eve_at)) : null,
         h('span', { class: 'zoom' }, btn('+', 'Zoom in', () => map.zoomBy(0.7)), btn('\u2212', 'Zoom out', () => map.zoomBy(1 / 0.7)), btn('Fit', 'Show the whole region', () => map.fitAll()))), map, legend);
       ms.className = 'mapsec';

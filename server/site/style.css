@@ -146,6 +146,8 @@ a.chips:hover .chip { border-color: var(--accent); }
 .mapctl select, .mapctl button { background: var(--panel); color: var(--fg); border: 1px solid var(--line2); border-radius: 3px; padding: 3px 8px; font: inherit; }
 .mapctl button { cursor: pointer; min-width: 30px; }
 .mapctl button:hover, .mapctl select:hover { border-color: var(--accent); }
+.mapctl .tick { color: var(--fg); cursor: pointer; white-space: nowrap; }
+.mapctl .tick input { vertical-align: -2px; margin: 0 2px 0 0; accent-color: var(--accent); }
 .mapctl .zoom { margin-left: auto; display: flex; gap: 4px; }
 .mapwrap { overflow: hidden; }
 .mapwrap svg { min-width: 0; touch-action: none; cursor: grab; user-select: none; }
