@@ -128,6 +128,8 @@ def read(img, box, key):
     # all. The whole window is read again every WHOLE_EVERY seconds, to see that it is still there.
     memo = _STRIP.get((key, round(x), round(y), img.size))
     if memo and time.time() - memo[0] < WHOLE_EVERY:
+        if memo[1] is None:                 # no Type column when last read whole: nothing to look at until the next whole read
+            return Counter(), memo[2], "no Type column"
         seen, low = Counter(), memo[1][1]
         strip = img.crop(memo[1])
         for text, b, _segs in vision.read_lines(strip, min_height=0, pieces=True):
@@ -146,6 +148,7 @@ def read(img, box, key):
     cols = columns(rows)
     LAST[key] = [t.replace("\t", " | ") for t, _b, _s in rows[:10]]
     if not cols:
+        _STRIP[(key, round(x), round(y), img.size)] = (time.time(), None, rect(top))
         return Counter(), rect(top), "no Type column"
     head, tx, nx = cols
     seen, low = Counter(), rows[max(0, head)][1][1] + rows[max(0, head)][1][3]
