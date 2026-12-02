@@ -97,3 +97,27 @@ def test_the_recorder_keeps_the_picture_and_a_list_of_sightings(tmp_path, monkey
     assert rec.ships_now("Test Pilot", "Tama")["overview"] == {}
     rec.where["Test Pilot"] = "Tama"
     assert rec.ships_now("Test Pilot", "Tama") == {"overview": {}, "dscan": {}, "notes": {}}    # the old system's list is not this one's
+
+
+def test_the_type_column_is_found_by_what_is_in_it_when_its_header_did_not_read(monkeypatch):
+    img = window(monkeypatch, [                      # as on Windows: the faint header row came back without "Type"
+        [("Overview (# --- normal pvp)", 0.02, 0.3)],
+        [("[MAIN]", 0.02, 0.08), ("[FLEET]", 0.14, 0.08)],
+        [("Distance", 0.06, 0.1), ("Name", 0.22, 0.06)],
+        [("12 km", 0.08, 0.08), ("Kor-Azor Prime", 0.22, 0.18), ("Stargate (Amarr Region)", 0.42, 0.25)],
+        [("220,780 k", 0.06, 0.1), ("Some Pilot", 0.22, 0.18), ("Capsule", 0.42, 0.08), ("[WOMP]", 0.9, 0.06)],
+        [("16.1 AU", 0.08, 0.08), ("Irnin", 0.22, 0.06), ("Stargate (Amarr System)", 0.42, 0.25)],
+        [("21.5 AU", 0.08, 0.08), ("Empress Catiz I", 0.22, 0.18), ("Celestial Beacon", 0.42, 0.18)],
+        [("21.9 AU", 0.08, 0.08), ("Amarr - Star", 0.22, 0.15), ("Sun K5 (Orange Bright)", 0.42, 0.25)],
+    ])
+    seen, _rect, note = ships.read(img, (10, 10, 1), "overview")
+    assert dict(seen) == {"Capsule": 1} and note == ""
+
+
+def test_a_header_read_as_tupe_is_still_the_type_column(monkeypatch):
+    img = window(monkeypatch, [
+        [("Overview", 0.02, 0.3)],
+        [("Distance", 0.06, 0.1), ("Name", 0.22, 0.06), ("Tupe", 0.42, 0.06)],
+        [("12 km", 0.08, 0.08), ("Nyx Lover", 0.22, 0.18), ("Loki", 0.42, 0.05)],
+    ])
+    assert dict(ships.read(img, (10, 10, 1), "overview")[0]) == {"Loki": 1}

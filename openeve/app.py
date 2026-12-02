@@ -1600,6 +1600,11 @@ class Hud(QObject):
             return
         wins = self.list_windows()
         eve_up = bool(wins)
+        # One client and nothing chosen yet: its panels go on without being asked for. With several
+        # clients the pilot picks one (the window that is shown says how); and whoever chose
+        # "Detach" stays detached until they attach again themselves.
+        if self.attached is None and len(self.names) == 1 and not self.store.get("detached"):
+            self.attach(self.names[0])
         if self.attached is not None:
             if self.panel.isVisible():
                 self.panel.hide()
@@ -1653,6 +1658,7 @@ class Hud(QObject):
         self.detach(keep_choice=True)
         self.attached = who
         self.store.set("attached", who)
+        self.store.remove("detached")
         system, dest = self.local_state(who)
         self._told = {}
         for key, title, size in PARTS:
@@ -1821,6 +1827,7 @@ class Hud(QObject):
             self.previews.sync()            # nothing attached: the previews go too
         if not keep_choice:
             self.store.remove("attached")
+            self.store.set("detached", True)        # the pilot's own choice: a lone client is not attached to again
             self.dismissed = False
             self.tick()
 

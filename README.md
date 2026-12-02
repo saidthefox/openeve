@@ -100,8 +100,8 @@ python -m openeve
 
 ## Using it
 
-- The tray or menu-bar item **HUD** lists your logged-in clients. **Attach to <character>** lays the
-  panels over that client.
+- With one client open the panels go over it by themselves. With several, the tray or menu-bar item
+  **HUD** lists your logged-in clients, and **Attach to <character>** lays the panels over that one.
 - Drag a panel by its top strip, resize it by its edges or corner, roll it up with a double-click.
   Positions and sizes are remembered per character.
 - The small **HUD** button inside the client opens the menu: which panels to show, what the reader

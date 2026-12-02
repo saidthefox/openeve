@@ -563,6 +563,8 @@ def main(where, emit, stop):
                         kbox[0].pop(key)                        # closed or moved: looked for again on the next beat
                         kboxes[win["id"]] = (kbox[0], 0)
                         continue
+                    if note and os.path.exists(DEBUG):          # what the window read as, to see why nothing could be made of it
+                        emit({"kind": "debug", "character": who, "text": f"{key}: {note} | " + " / ".join(ships.LAST.get(key) or [])})
                     caps = sum(n for name, n in seen.items() if ships.is_capital(name))
                     show(f"{key}: {note}" if note else f"{key}: {sum(seen.values())} ships" + (f", {caps} capital" if caps else ""),
                          "unsure" if note else "ok" if seen else "watch", where_)

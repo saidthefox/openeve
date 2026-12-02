@@ -21,6 +21,7 @@ CAPITAL = ("Titan", "Supercarrier", "Carrier", "Dreadnought", "Lancer Dreadnough
 TITLES = {"overview": re.compile(r"^\W*overview\b", re.I), "dscan": re.compile(r"directional\s*scan", re.I)}
 SIZE = {"overview": (1100, 900), "dscan": (700, 700)}        # how far right and down of its title a window is read (points)
 _EDGE = " \t,;:.|-[](){}"
+LAST = {}            # the first rows of each window as last read, for the debug log
 
 
 def is_capital(name):
@@ -67,9 +68,15 @@ def locate(img, scale):
     return found
 
 
+# What stands in a Type cell beside hulls: enough of these one under the other show where the column is.
+_TYPE_WORDS = re.compile(r"^\W*(?:stargate\s*\(|celestial\s+beacon|sun\s+[A-Z]\d|planet\s*\(|asteroid\s+belt|moon\b|capsule\b)", re.I)
+_HEADS = {"Type": r"[TI1l][yuvg]pe", "Name": "Name", "Distance": "Distance", "Corporation": "Corporation", "Alliance": "Alliance",
+          "Velocity": "Velocity", "Tag": "Tag", "Size": "Size"}      # the readers give "Tupe" and "Iype" for "Type" at times
+
+
 def _word_at(text, box, word):
     """The left edge (a fraction of the crop's width) of `word` inside one read piece, or None."""
-    m = re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", text, re.I)
+    m = re.search(rf"(?<![A-Za-z])(?:{_HEADS.get(word, word)})(?![A-Za-z])", text, re.I)
     return None if not m else box[0] + box[2] * m.start() / max(1, len(text))
 
 
@@ -85,7 +92,26 @@ def columns(read):
             continue
         later = sorted(x for x, w in heads if x > tx + 0.01)
         return i, tx, (later[0] if later else 1.0)
-    return None
+    return _by_content(read)
+
+
+def _by_content(read):
+    """The Type column found without its header (too faint to read, or scrolled under something):
+    the place where two or more cells one under the other hold what only a Type cell holds, a hull
+    or "Stargate (", "Celestial Beacon", "Sun K5". (first row index - 1, type_x, 1.0) or None."""
+    starts = []                                  # (x, row index) of every piece that reads like a Type cell
+    for i, (text, b, segs) in enumerate(read):
+        for seg, sb in zip(text.split("\t"), segs):
+            if _TYPE_WORDS.search(seg) or match(seg):
+                starts.append((sb[0], i, 1.2 * b[3]))
+    best = None
+    for x, _i, tol in starts:
+        same = [(x2, i2) for x2, i2, _t in starts if abs(x2 - x) <= tol]
+        if len({i2 for _x, i2 in same}) >= 2 and (not best or len(same) > len(best)):
+            best = same
+    if not best:
+        return None
+    return min(i for _x, i in best) - 1, sum(x for x, _i in best) / len(best), 1.0
 
 
 def read(img, box, key):
@@ -101,10 +127,11 @@ def read(img, box, key):
     left = min(b[0] for _t, b, _s in rows); top = min(b[1] for _t, b, _s in rows); right = max(b[0] + b[2] for _t, b, _s in rows)
     rect = lambda low: (x0 + left * crop.width, y0 + top * crop.height, (right - left) * crop.width, (max(low, top + 0.05) - top) * crop.height)
     cols = columns(rows)
+    LAST[key] = [t.replace("\t", " | ") for t, _b, _s in rows[:10]]
     if not cols:
         return Counter(), rect(top), "no Type column"
     head, tx, nx = cols
-    seen, low = Counter(), rows[head][1][1] + rows[head][1][3]
+    seen, low = Counter(), rows[max(0, head)][1][1] + rows[max(0, head)][1][3]
     for text, b, segs in rows[head + 1:]:
         tol = 1.2 * b[3] * crop.height / max(1, crop.width)         # about one letter-height either way
         for seg, sb in zip(text.split("\t"), segs):
