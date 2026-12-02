@@ -82,7 +82,7 @@ export async function putFreeports(env, doc) {
   for (const x of (doc && doc.structures) || []) {
     const id = Number(x && x.system_id), name = String((x && x.name) || "").trim().slice(0, 120);
     if (!Number.isInteger(id) || !name || n >= 20000) continue;
-    (by[id] ||= []).push([name, String(x.type || "").trim().slice(0, 40)]); n++;
+    (by[id] ||= []).push([name, String(x.type || "").trim().slice(0, 40).replace(/^Metenox\b.*/, "Metenox")]); n++;      // the record's own name for a "Metenox Moon Drill"
   }
   await env.DB.prepare("INSERT OR REPLACE INTO feeds(name, at, body) VALUES(?,?,?)").bind("freeports", new Date().toISOString().slice(0, 19) + "Z", JSON.stringify(by)).run();
   memo = { at: 0, data: null };

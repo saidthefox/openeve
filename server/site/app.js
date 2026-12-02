@@ -15,8 +15,11 @@ let mapFree = '';                  // and by who may dock: '' (either), 'free' (
 try { mapFree = localStorage.getItem('openeve.free') || ''; } catch {}
 const some = o => !!o && Object.keys(o).length > 0;
 // does a system have a structure of this kind ('any' for every kind) that fits the freeport choice?
+// the three classes of Upwell structure, each a choice of its own beside the single kinds
+const CLASSES = { citadel: ['Citadel', /Astrahus|Fortizar|Keepstar/], engineering: ['Engineering complex', /Raitaru|Azbel|Sotiyo/], refinery: ['Refinery', /Athanor|Tatara/] };
 const hasKind = (sy, v, fr) => {
-  const one = o => (v === 'any' ? some(o) : !!(o && o[v]));
+  const cls = CLASSES[v];
+  const one = o => (v === 'any' ? some(o) : cls ? !!o && Object.keys(o).some(k => cls[1].test(k)) : !!(o && o[v]));
   return fr === 'free' ? one(sy.free) : fr === 'shut' ? one(sy.shut) : (v === 'any' ? sy.structures > 0 : one(sy.types)) || one(sy.free);
 };
 const picker = (v, fr) => (!v && !fr ? null : sy => hasKind(sy, v || 'any', fr));
@@ -645,7 +648,7 @@ const pages = {
       return k;
     };
     const kinds = kindsNow('');
-    const picked = mapPick === 'any' || kinds.has(mapPick) ? mapPick : '';       // a kind this region does not have: nothing picked here
+    const picked = mapPick === 'any' || CLASSES[mapPick] || kinds.has(mapPick) ? mapPick : '';       // a kind this region does not have: nothing picked here
     const map = regionMap(d, { layout: mapLayout, metric: mapMetric, pick: picker(picked, free), pxW: view.clientWidth - 34, sysHref: href.system, regionHref: href.region });
     if (map) {
       const drawn = map.layout === 'schematic' ? 'schematic' : 'space'; // what the map code really drew; labels follow it
@@ -682,7 +685,9 @@ const pages = {
       // the choices, each with how many systems fit it under the freeport boxes as they stand
       const fill = () => {
         const k = kindsNow(fr), now = pk.value || picked;
-        pk.replaceChildren(...[['', 'all systems'], ['any', `any structure (${sys.filter(sy => hasKind(sy, 'any', fr)).length})`],
+        const fit = v => sys.filter(sy => hasKind(sy, v, fr)).length;
+        pk.replaceChildren(...[['', 'all systems'], ['any', `any structure (${fit('any')})`],
+          ...Object.entries(CLASSES).filter(([v]) => fit(v) || sys.some(sy => hasKind(sy, v, ''))).map(([v, c]) => [v, `${c[0]} (${fit(v)})`]),
           ...[...kinds].sort((a, b) => a[0].localeCompare(b[0])).map(([t]) => [t, `${t} (${k.get(t) || 0})`])]
           .map(([v, t]) => h('option', { value: v, selected: v === now }, t)));
       };
