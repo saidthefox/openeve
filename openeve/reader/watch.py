@@ -412,6 +412,7 @@ def main(where, emit, stop):
     rboxes, rlast, rsent = {}, {}, {}        # the Route box: where it is / last read / last told, per character
     kboxes, klast, ksaid = {}, {}, {}        # the Overview and Directional Scanner per client / hulls read last / last told
     box_file = paths.BOXES_WATCH
+    tallied = time.time()
 
     def read_here(who, here, system, at):
         """A system name read off a client's screen. Said when two reads in a row agree and it is news,
@@ -642,6 +643,14 @@ def main(where, emit, stop):
             emit({"kind": "timer", "character": who, "system": system, "planet": planet or "",
                               "structure": name, "type": kind, "owner": owner.group(1) if owner else "",
                               "ends": at.strftime("%Y-%m-%dT%H:%M:%SZ")})
+        if started - tallied > 120:             # every two minutes: how many pictures were read and how many remembered
+            tallied = started
+            from ..platform import common
+            sizes = sorted(common.COUNT.items(), key=lambda kv: -(kv[1][0] + kv[1][1]))
+            emit({"kind": "debug", "character": "", "text": "reads (remembered/read by picture size): "
+                  + ", ".join(f"{w}x{h} {a}/{b}" for (w, h), (a, b) in sizes[:8])
+                  + f" | all {sum(v[0] for v in common.COUNT.values())}/{sum(v[1] for v in common.COUNT.values())}"})
+            common.COUNT.clear()
         write_boxes(box_file, shown)
         # Until the next full look: quick looks at the heading. A look that ran long leaves no time for them.
         looked = False

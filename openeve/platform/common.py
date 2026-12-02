@@ -36,6 +36,7 @@ def pick(wins, character=None):
 
 REMEMBER_FOR = 60       # seconds a reading is reused for a picture that still looks the same
 _read = {}              # (size, min_height, mark) -> (when read, rows with their pieces)
+COUNT = {}              # picture size -> [times remembered, times read]: how well remembering works, for the log
 
 
 def mark(img):
@@ -62,9 +63,12 @@ def remembered(read):
         except Exception:
             return read(img, min_height, pieces)
         hit = _read.get(key)
+        tally = COUNT.setdefault(img.size, [0, 0])
         if hit and now - hit[0] < REMEMBER_FOR:
             rows = hit[1]
+            tally[0] += 1
         else:
+            tally[1] += 1
             rows = read(img, min_height, True)
             if len(_read) > 200:
                 for k in [k for k, v in _read.items() if now - v[0] >= REMEMBER_FOR]:

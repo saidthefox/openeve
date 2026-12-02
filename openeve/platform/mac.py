@@ -125,11 +125,14 @@ def small_picture(win, width=240):
         if w < 50 or h < 50:
             return None
         tw, th = int(width), max(1, round(h * width / w))
-        ctx = Quartz.CGBitmapContextCreate(None, tw, th, 8, tw * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
+        # in the picture's own colour space: asking for another one makes the system convert every
+        # pixel of the full picture first, which costs more than the shrinking saves
+        space = Quartz.CGImageGetColorSpace(cg) or Quartz.CGColorSpaceCreateDeviceRGB()
+        ctx = Quartz.CGBitmapContextCreate(None, tw, th, 8, tw * 4, space,
                                            Quartz.kCGImageAlphaNoneSkipFirst | Quartz.kCGBitmapByteOrder32Little)
         if ctx is None:
             return None
-        Quartz.CGContextSetInterpolationQuality(ctx, Quartz.kCGInterpolationMedium)
+        Quartz.CGContextSetInterpolationQuality(ctx, Quartz.kCGInterpolationLow)
         Quartz.CGContextDrawImage(ctx, Quartz.CGRectMake(0, 0, tw, th), cg)
         small = Quartz.CGBitmapContextCreateImage(ctx)
         row = Quartz.CGImageGetBytesPerRow(small)
