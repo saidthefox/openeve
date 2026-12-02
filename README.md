@@ -104,7 +104,7 @@ python -m openeve
 ## Using it
 
 - With one client open the panels go over it by themselves. With several, the tray or menu-bar item
-  **HUD** lists your logged-in clients, and **Attach to <character>** lays the panels over that one.
+  (the OpenEVE mark: a hub with computers on blue cords) lists your logged-in clients, and **Attach to <character>** lays the panels over that one.
 - Drag a panel by its top strip, resize it by its edges or corner, roll it up with a double-click.
   Positions and sizes are remembered per character.
 - The small **HUD** button inside the client opens the menu: which panels to show, what the reader
@@ -113,9 +113,47 @@ python -m openeve
 - **Other clients** (under Show) turns on client previews. Right-click a preview for its options:
   hide a pilot, arrange in a column, size, see-through, grow under the pointer.
 - For ships: the Overview or the Directional Scanner must show its **Type** column. Only that column is
-  read (hull names); pilots' and ships' given names are not. A capital coming on grid sounds the system's alert.
+  read (hull names); pilots' and ships' given names are not. See [Ships and capitals](#ships-and-capitals).
 - For wormholes: keep the Probe Scanner open and sorted by ID. Sitting on a hole and jumping records
   the connection; opening the hole's Show Info first adds its lifetime and mass.
+
+## Ships and capitals
+
+Switch on **Ships in the overview and scanner** (under what the reader looks for) and the program
+reads the **Type** column of two windows: the Overview, which is what is **on grid** with you, and
+the Directional Scanner, which is what is **on scan**. It reads hull names only and counts them. It
+does not read who is flying a ship or what the ship is called.
+
+A hull counts as a **capital** when EVE puts it in one of these groups:
+
+| Group | Hulls, for example |
+|---|---|
+| Titan | Avatar, Erebus, Ragnarok, Leviathan |
+| Supercarrier | Nyx, Aeon, Hel, Wyvern |
+| Carrier | Thanatos, Archon, Nidhoggur, Chimera |
+| Dreadnought and Lancer Dreadnought | Revelation, Moros, Naglfar, Phoenix |
+| Force Auxiliary | Apostle, Ninazu, Lif, Minokawa |
+| Capital Industrial Ship | Rorqual |
+
+Titans and supercarriers (the supercapitals) are called out the same way as the other capitals,
+each by its hull name. Freighters and jump freighters are not counted as capitals.
+
+What you get when one is spotted:
+
+- **On grid:** a red line in the System panel, `CAPITAL ON GRID: Nyx, 2 Revelation`, and your
+  system's alert sound, once for each capital that arrives. One already there when you land is
+  called out too.
+- **On scan:** an amber line, `Capital on scan: Avatar`, with no sound. Capitals already called out
+  on grid are not repeated.
+- **Ships panel:** everything on grid and on scan by hull, capitals first and in red, and under it
+  the hulls you have seen lately and in which system.
+- **Log panel:** a row such as `capital on grid in Amamake: Nyx`.
+
+Other ships get one plain line each for grid and scan: a count and the commonest hulls.
+
+All of this stays on your computer. Nothing about the ships around you is sent to the public record:
+not the hulls, not the counts, not the capitals. The list of hulls seen holds the last 400 sightings
+and is kept in the program's own storage.
 
 ## Plugins
 

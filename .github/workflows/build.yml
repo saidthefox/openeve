@@ -47,7 +47,8 @@ jobs:
           extra=""
           if [ "${{ matrix.name }}" = "windows" ]; then extra="--collect-submodules winrt"; fi
           if [ "${{ matrix.name }}" = "macos" ]; then extra="--osx-bundle-identifier space.openeve.app"; fi
-          python -m PyInstaller --noconfirm --windowed --name OpenEVE --collect-data openeve $extra run.py
+          python -m openeve.logo build/icon.png      # the app icon, drawn by the program itself; PyInstaller makes the .icns / .ico from it
+          python -m PyInstaller --noconfirm --windowed --name OpenEVE --icon build/icon.png --collect-data openeve $extra run.py
       - name: Check the built program starts
         shell: bash
         run: |

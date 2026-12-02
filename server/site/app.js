@@ -575,8 +575,9 @@ const pages = {
       h('div', { class: 'getrow' }, getButtons(true)),
       h('p', { class: 'small' }, 'Open source, MIT licence. ', h('a', { href: 'https://github.com/saidthefox/openeve' }, 'The code and every release are on GitHub.')),
       sec('What it does', 'It shows this record for the system you are in as panels over the game: the system at a glance, its structures and customs office owners, wormhole connections and the chain around you, the region map, the nearest Thera and Turnur holes. Each panel can be switched on or off by itself.',
+        'It can also watch your Overview and Directional Scanner for ships and call out a capital or supercapital the moment one is on grid or on scan, with a red line and your system\u2019s alert sound. That stays on your computer.',
         'While you play it reads what is on your screen and shares the facts that are the same for every pilot in that system, so the record grows for everyone.'),
-      sec('Starting it', h('ol', { class: 'steps' }, h('li', null, 'Download the zip for your machine and unpack it.'), h('li', null, 'Start OpenEVE. It needs no settings and no account.'), h('li', null, 'Log in to EVE, then choose “Attach” for your character from the HUD item in the tray or menu bar.'))),
+      sec('Starting it', h('ol', { class: 'steps' }, h('li', null, 'Download the zip for your machine and unpack it.'), h('li', null, 'Start OpenEVE. It needs no settings and no account.'), h('li', null, 'Log in to EVE, then choose “Attach” for your character from the OpenEVE item in the tray or menu bar.'))),
       sec('Windows', 'Asks for nothing. The game must run in Fixed Window or Windowed mode.', 'If text reading fails with “no text-reading language installed”, add English under Settings > Time & language > Language & region.'),
       sec('macOS', 'Asks for Screen Recording and Local Network. The download is not signed with an Apple developer account, so the first start needs right-click > Open.'),
       sec('What it never does', h('p', null, 'It reads from outside the client only: the log files EVE writes and a picture of the game window. It never reads the client’s memory, never sends it a key press or a click, and never shares pilot names, chat or your route. ', a(href.privacy(), 'What is and is not collected'), '.')));
@@ -835,10 +836,11 @@ const pages = {
         'Chat, and anything you copy.',
         'Your route, your destination, and where you have been.',
         'Pictures of your screen. They are read on your computer and thrown away.',
+        'The ships around you: which hulls are on grid or on scan, and any capital the program calls out.',
         'Anything from the previews of your other clients, and anything a plugin of yours returns.'])),
       sec('What the record knows about you', 'A random id your copy of the program made for itself, kept here as a one-way hash, so that one program repeating itself counts once. It is not tied to a character, an account or an email address. There are no logins.',
         'Like any website, the servers see the network address a request comes from while they answer it. It is not stored with what you report.'),
-      sec('What stays on your computer', 'How often you have visited a system, where you put your panels and previews, and your settings. The visit count is kept in the program\u2019s own storage and is never sent.'),
+      sec('What stays on your computer', 'How often you have visited a system, the ships you have seen and where, the log of what the program noticed for your pilot, where you put your panels and previews, and your settings. The visit count is kept in the program\u2019s own storage and is never sent.'),
       sec('Plugins and private servers', 'If you list a plugin, or set a private server, the program tells that service your character\u2019s name and where you are, because you asked it to. Those are services you run or chose; the public record is not told, and what they answer is shown on your computer only.'),
       sec('Removing something', h('p', null, 'The record holds no personal data to remove. If something in it is wrong, the next pilot\u2019s program that looks will correct it. ', a(href.about(), 'How the record stays right'), '.')));
     return { node: out, title: 'Privacy \u00b7 OpenEVE' };

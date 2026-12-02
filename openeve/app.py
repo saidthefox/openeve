@@ -2,7 +2,7 @@
 
 One small app that:
   * runs the recorder (openeve.recorder) on a thread for as long as it is open;
-  * shows the HUD while an EVE client is running, in one of two ways (tray / menu-bar item "HUD"):
+  * shows the HUD while an EVE client is running, in one of two ways (tray / menu-bar item, the OpenEVE mark):
       detached  one floating panel with the whole page;
       attached  the HUD's parts as separate frameless panels laid over ONE client's window.
                 They can be dragged and resized, snap to the window's edges and to each other, keep
@@ -1401,33 +1401,19 @@ class SettingsDialog(QDialog):
 
 
 def tray_icon() -> QIcon:
-    """The letters HUD, drawn here so the app ships no picture files."""
+    """The OpenEVE mark (openeve/logo.py), drawn here so the app ships no picture files."""
+    from . import logo
     if MAC:
         # a black shape the menu bar recolours itself for light and dark
-        pm = QPixmap(72, 44)
+        pm = logo.pixmap(44, mono=QColor(0, 0, 0), bold=1.25)
         pm.setDevicePixelRatio(2.0)
-        pm.fill(Qt.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.TextAntialiasing, True)
-        p.setFont(pixel_font(11, QFont.DemiBold))
-        p.setPen(Qt.black)
-        p.drawText(QRect(0, 0, 36, 22), Qt.AlignCenter, "HUD")
-        p.end()
         icon = QIcon(pm)
         icon.setIsMask(True)
         return icon
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing, True)
-    p.setBrush(QColor(13, 18, 23))
-    p.setPen(QPen(QColor(115, 204, 255), 3))
-    p.drawRoundedRect(QRectF(2, 2, 60, 60), 10, 10)
-    p.setFont(pixel_font(24, QFont.Bold))
-    p.setPen(QColor(230, 230, 230))
-    p.drawText(QRect(0, 0, 64, 64), Qt.AlignCenter, "HUD")
-    p.end()
-    return QIcon(pm)
+    icon = QIcon()
+    for px in (16, 24, 32, 48, 64):
+        icon.addPixmap(logo.pixmap(px, bold=1.5 if px <= 24 else 1.15))
+    return icon
 
 
 class Hud(QObject):
@@ -2200,6 +2186,8 @@ def main(argv=None) -> int:
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
     app = QApplication.instance() or QApplication(argv)
     app.setApplicationName("OpenEVE")
+    from . import logo
+    app.setWindowIcon(logo.app_icon())          # its windows and the taskbar; the bundle's own icon is made at build time
     app.setQuitOnLastWindowClosed(False)
     hud = Hud(app)
     hud.start()
