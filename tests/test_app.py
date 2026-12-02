@@ -26,6 +26,16 @@ def test_page_address():
     assert "hud.example.com/hud?part=log" in app.part_url("log", "Test Pilot", "Keba").toString()          # ... and the private server's log
     config.save(hub="https://hud.example.com", token="t", public_url="https://open.example.org")
     assert app.part_url("map", "Test Pilot", "Keba").toString().startswith("https://open.example.org/")
+    # the zKillboard add-on brings its own pilots page: a frame of the public record that this program fills in
+    from openeve import addons
+    config.save(hub="", token="", public_url="https://open.example.org")
+    addons.install("zkill")
+    assert app.part_url("pilots", "Test Pilot", "Keba").toString() == "https://open.example.org/?part=pilots&system=Keba"
+    config.save(hub="https://hud.example.com", token="t", public_url="https://open.example.org")
+    assert "hud.example.com/hud?part=pilots" in app.part_url("pilots", "Test Pilot", "Keba").toString()    # a private server's own comes first
+    addons.remove("zkill")
+    config.save(hub="", token="", public_url="https://open.example.org")
+    assert app.part_url("pilots", "Test Pilot", "Keba") is None
     config.save(hub="", token="", public_url="")
 
 
@@ -182,3 +192,56 @@ def test_the_screen_recording_window_names_both_steps(monkeypatch):
     assert isinstance(app.plat.capture_ready(), bool)
     d.deleteLater()
     qapp.processEvents()
+
+
+def test_an_add_on_is_installed_and_removed_from_its_window():
+    """Add-ons ask services other than OpenEVE: each says who and what, and does nothing until installed."""
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+    from openeve import addons
+    qapp = QApplication.instance() or QApplication([])
+    changed = []
+    hud = type("H", (), {"addons_changed": lambda self: changed.append(sorted(addons.installed()))})()
+    addons.remove("zkill")
+    d = app.AddOnsDialog(hud)
+    said = " ".join(x.text() for x in d.findChildren(QLabel))
+    assert "zkillboard.com" in said and "esi.evetech.net" in said and "never go to the" in said
+    b = d.buttons["zkill"]
+    assert b.text() == "Install"
+    b.click()
+    assert addons.has("zkill") and b.text() == "Remove" and "installed" in d.note.text()
+    b.click()
+    assert not addons.has("zkill") and b.text() == "Install" and "removed" in d.note.text()
+    assert changed == [["zkill"], []]
+    assert {x.text() for x in d.findChildren(QPushButton)} == {"Install", "Close"}
+    d.deleteLater()
+    qapp.processEvents()
+
+
+def test_the_pilots_panel_is_handed_rows_only_while_the_add_on_is_installed(monkeypatch):
+    from openeve import addons
+
+    class Look:
+        version, made, stopped = 3, 0, 0
+
+        def __init__(self):
+            Look.made += 1
+
+        def ask(self, names):
+            return {"rows": [{"name": n, "state": "waiting"} for n in names], "waiting": len(names), "busy": False}
+
+        def stop(self):
+            Look.stopped += 1
+
+    monkeypatch.setattr(app.zkill, "Lookup", Look)
+    rec = type("R", (), {"local_names": lambda self, who, system: ["Ann One", "Bob Two"]})()
+    hud = type("H", (), {"lookup": None, "recorder": type("W", (), {"recorder": rec})()})()
+    addons.remove("zkill")
+    assert app.Hud.pilot_rows(hud, "Test Pilot", "Keba") == (None, 0) and Look.made == 0     # not installed: nobody is asked
+    addons.install("zkill")
+    got, mark = app.Hud.pilot_rows(hud, "Test Pilot", "Keba")
+    assert got["system"] == "Keba" and got["total"] == 2 and [r["name"] for r in got["rows"]] == ["Ann One", "Bob Two"]
+    assert mark == (3, 2, False) and Look.made == 1
+    app.Hud.pilot_rows(hud, "Test Pilot", "Keba")
+    assert Look.made == 1
+    addons.remove("zkill")
+    assert app.Hud.pilot_rows(hud, "Test Pilot", "Keba") == (None, 0) and Look.stopped == 1 and hud.lookup is None

@@ -22,7 +22,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-from . import config, paths, share
+from . import config, paths, share, zkill
 from . import platform as plat
 
 SPOOL = paths.SPOOL
@@ -39,6 +39,7 @@ TAG = re.compile(r"<[^>]*>")
 # "123 from Pilot Name[TICK](Rifter) - Weapon - Hits"; NPCs have no ship in brackets
 DAMAGE = re.compile(r"^(\d+) (to|from) (.+?)(?: - .*)?$")
 EWAR = re.compile(r"attempt</b>.*?from</font>.*?<color=0xFF00FF97>(.*?)</color></fontsize>\s*<color=0xFFFFFFFF><b>(.*?)</b>", re.I)
+SPOKE_FOR = 1800        # seconds a pilot who spoke in Local is kept in the Pilots panel
 PILOT_NAME = re.compile(r"^[A-Za-z0-9 '\-.]{3,37}$")
 DSCAN_ROW = re.compile(r"^\d+\t[^\t]*\t[^\t]*\t[^\t]*$")
 
@@ -202,6 +203,8 @@ class Recorder:
         self.hole = {}                   # character -> (system, wormhole type, when) last seen selected
         self.dest = {}                   # character -> destination system, as the public record matched it
         self.counts = {}                 # system -> (pilots in Local, when shared)
+        self.local_list = {}             # character -> (system, [names], when): the Local list they copied
+        self.local_spoke = {}            # system -> {name: when}: who spoke in Local (this computer only)
         self.where = {}                  # character -> system now (the watcher asks for this)
         self.jumped = {}                 # character -> (system left, system entered, when): from the game log
         self.wake = threading.Event()    # set by the screen watch when it has news that should not wait a second
@@ -307,6 +310,9 @@ class Recorder:
             elif not only_last_system and speaker != "EVE System":
                 self.put({"at": at, "kind": "local_chat", "character": t.listener,
                                      "speaker": speaker, "text": text.strip()[:400]})
+                here = self.where.get(t.listener)
+                if here and speaker != t.listener:
+                    self.local_spoke.setdefault(here, {})[speaker] = time.time()
         if only_last_system and last:
             self.put(last)
             if self.screen_read and time.time() - os.path.getmtime(t.path) < 1800:
@@ -802,8 +808,26 @@ class Recorder:
             log("clipboard changed while another program was in front: ignored")
             return
         self.clip_sent = time.time()
+        names = zkill.local_list(text)
+        if names and who and self.where.get(who):
+            self.local_list[who] = (self.where[who], names, time.time())
         self.put({"at": now_iso(), "kind": "paste", "character": (self.front_char if self.watch_proc else "") or self.last_char, "text": text})
         log(f"clipboard: {len(text)} chars sent ({self.pending[-1]['character'] or 'no character yet'})")
+
+    def local_names(self, char, system):
+        """Who is known to be in Local with this character: the member list they last copied in this
+        system, and whoever spoke there in the last half hour. Never this computer's own characters.
+        It is for the Pilots panel of the zKillboard add-on and is not put in any report."""
+        got = self.local_list.get(char)
+        names = list(got[1]) if got and got[0] == system else []
+        have = {n.lower() for n in names}
+        spoke = self.local_spoke.get(system) or {}
+        for name, at in sorted(spoke.items(), key=lambda kv: -kv[1]):
+            if time.time() - at < SPOKE_FOR and name.lower() not in have:
+                names.append(name)
+                have.add(name.lower())
+        mine = {c.lower() for c in list(self.where)}
+        return [n for n in names if n.lower() not in mine]
 
     # ---- delivery
 

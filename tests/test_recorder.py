@@ -291,3 +291,24 @@ def test_capitals_on_grid_are_shared_by_hull_and_number(monkeypatch):
     rec.caps_shared[("Amamake", "Nyx")] = (2, time.time() - recorder.CAPS_AGAIN - 1)
     rec.take_ships("Test Pilot", "Amamake", "overview", {"Nyx": 2})
     assert len(sent) == 3
+
+
+def test_a_copied_local_list_is_kept_for_the_pilots_panel_and_shared_with_nobody(monkeypatch):
+    """The zKillboard add-on's Pilots panel: the names in the Local list the pilot copied, and who
+    spoke in Local. They stay in the program; no report to the public record carries them."""
+    sent, clip = [], [""]
+    monkeypatch.setattr(recorder.share, "offer", lambda reports: sent.extend(reports) or len(reports))
+    monkeypatch.setattr(recorder.plat, "clipboard_text", lambda: clip[0], raising=False)
+    monkeypatch.setattr(recorder.plat, "front_is_eve", lambda: True, raising=False)
+    rec = recorder.Recorder({"hub": "", "token": "", "screen_read": False})
+    rec.set_where("Test Pilot", "Amamake")
+    rec.last_char = "Test Pilot"
+    rec.poll_clipboard()                                     # what was there before is not ours
+    clip[0] = "Test Pilot\nAnn One\nBob Two"
+    rec.poll_clipboard()
+    assert rec.local_names("Test Pilot", "Amamake") == ["Ann One", "Bob Two"]        # never the pilot's own character
+    rec.local_spoke.setdefault("Amamake", {}).update({"Cy Three": time.time(), "Ann One": time.time(),
+                                                      "Old Voice": time.time() - recorder.SPOKE_FOR - 5})
+    assert rec.local_names("Test Pilot", "Amamake") == ["Ann One", "Bob Two", "Cy Three"]
+    assert rec.local_names("Test Pilot", "Jita") == []                                # another system: another Local
+    assert sent == []

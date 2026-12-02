@@ -258,6 +258,14 @@ html.part .syspart p { margin: 0 0 3px; }
 html.part .shippart p { margin: 0 0 3px; }
 html.part .shippart table.seen { width: 100%; border-collapse: collapse; margin-top: 4px; }
 html.part .shippart table.seen td { padding: 1px 6px 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; border: 0; }
+html.part .pilotpart p { margin: 0 0 3px; }
+html.part .pilotpart table.pilots { width: 100%; border-collapse: collapse; table-layout: fixed; }
+html.part .pilotpart table.pilots td { padding: 2px 6px 2px 0; border: 0; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.part .pilotpart table.pilots td.num { text-align: right; width: 46%; padding-right: 0; font-variant-numeric: tabular-nums; }
+html.part .pilotpart table.pilots .who { font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; }
+html.part .pilotpart table.pilots a { color: inherit; text-decoration: none; }
+html.part .pilotpart tr.pl-danger td > div:first-child, html.part .pilotpart tr.pl-danger a { color: #ef5b50; }
+html.part .pilotpart tr.pl-warn td > div:first-child, html.part .pilotpart tr.pl-warn a { color: #e0a63c; }
 html.part .logpart > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.part .logpart .t { font-variant-numeric: tabular-nums; }
 html.part .logpart .lg-danger { color: #ef5b50; }

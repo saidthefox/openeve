@@ -865,6 +865,7 @@ const pages = {
       sec('What the record knows about you', 'A random id your copy of the program made for itself, kept here as a one-way hash, so that one program repeating itself counts once. It is not tied to a character, an account or an email address. There are no logins.',
         'Like any website, the servers see the network address a request comes from while they answer it. It is not stored with what you report.'),
       sec('What stays on your computer', 'How often you have visited a system, the ships you have seen and where, the log of what the program noticed for your pilot, where you put your panels and previews, and your settings. The visit count is kept in the program\u2019s own storage and is never sent.'),
+      sec('Add-ons', 'An add-on makes your computer ask a service other than OpenEVE, so it does nothing until you install it, and its entry says who is asked and what they are told. The zKillboard add-on asks EVE\u2019s own API and zKillboard about the pilots in the Local list you copied, straight from your computer. The public record is not told, and the names are shown on your computer only.'),
       sec('Plugins and private servers', 'If you list a plugin, or set a private server, the program tells that service your character\u2019s name and where you are, because you asked it to. Those are services you run or chose; the public record is not told, and what they answer is shown on your computer only.'),
       sec('Removing something', h('p', null, 'The record holds no personal data to remove. If something in it is wrong, the next pilot\u2019s program that looks will correct it. ', a(href.about(), 'How the record stays right'), '.')));
     return { node: out, title: 'Privacy \u00b7 OpenEVE' };
@@ -933,7 +934,7 @@ const pages = {
 // The program may hand a panel a few lines that came from a service the user runs themselves (see docs/plugins.md).
 // They never come from or go to the public record: the program fetched them over the user's own connection and
 // gives them to the page, which shows them in a marked slot. Plain text only, a few lines, a few tones.
-let extra = { system: null, lines: {}, ships: null, log: null };
+let extra = { system: null, lines: {}, ships: null, log: null, pilots: null };
 const TONES = ['plain', 'good', 'warn', 'danger'];
 function drawExtra() {
   if (!PART) return;
@@ -1005,7 +1006,37 @@ function logNode() {
     h('span', { class: 'dim t' }, hhmm(Number(r.at) || 0)), ' ', String(r.text))));
 }
 
+// Pilots: the zKillboard add-on. The program looks the pilots in Local up from the pilot's own computer and
+// hands the rows over (setExtra). This page asks nobody about them and the record is told nothing.
+let pilotsShown = null;
+function pilotsNode() {
+  const p = extra.pilots;
+  if (!p) return h('div', { class: 'pilotpart' }, h('p', { class: 'dim' }, 'Waiting for the program. This panel belongs to the zKillboard add-on (tray menu, Add-ons).'));
+  const rows = Array.isArray(p.rows) ? p.rows : [];
+  if (!rows.length) return h('div', { class: 'pilotpart' }, h('p', { class: 'dim' }, 'Nobody yet. Click in the Local member list in the game, select all and copy: the pilots show here, on this computer only.'));
+  const total = Number(p.total) || rows.length, waiting = Number(p.waiting) || 0;
+  const out = h('div', { class: 'pilotpart' }, h('p', { class: 'dim' }, `${fmt(total)} in ${String(p.system || 'Local')}`,
+    waiting ? ` \u00b7 looking up ${fmt(waiting)}` : '', p.busy ? ' \u00b7 zKillboard is busy, trying again later' : ''));
+  out.append(h('table', { class: 'pilots' }, rows.map(r => {
+    const known = r.state === 'known', danger = Number(r.danger), week = Number(r.week) || 0;
+    const tone = known && week > 0 && danger >= 75 ? 'pl-danger' : known && (week > 0 || danger >= 75) ? 'pl-warn' : null;
+    const who = [r.corp, r.alliance].filter(Boolean).map(String).join(' \u00b7 ');
+    const flew = (Array.isArray(r.ships) ? r.ships : []).map(String).join(', ');
+    const tip = known ? [`${fmt(r.kills || 0)} kills, ${fmt(r.losses || 0)} losses, ${fmt(r.solo || 0)} solo`, Number.isFinite(danger) ? `${danger}% dangerous` : null,
+      week ? `${fmt(week)} kills this week` : 'no kills this week', flew ? `flew ${flew}` : null,
+      (Array.isArray(r.systems) && r.systems.length) ? `in ${r.systems.map(String).join(', ')}` : null].filter(Boolean).join('\n') : r.state === 'unknown' ? 'EVE knows no pilot of this name' : 'Being looked up';
+    return h('tr', { class: tone, title: tip },
+      h('td', null, h('div', null, r.id ? h('a', { href: `https://zkillboard.com/character/${Number(r.id)}/`, target: '_blank', rel: 'noopener' }, String(r.name)) : String(r.name)),
+        who ? h('div', { class: 'dim who' }, who) : null),
+      h('td', { class: 'num' }, known ? [h('div', null, `${fmt(r.kills || 0)} / ${fmt(r.losses || 0)}`),
+        h('div', { class: 'dim who' }, week ? `${fmt(week)} this week${flew ? ': ' + flew : ''}` : 'quiet this week')] : h('span', { class: 'dim' }, r.state === 'unknown' ? 'unknown' : '\u2026')));
+  })));
+  if (total > rows.length) out.append(h('p', { class: 'dim' }, `and ${fmt(total - rows.length)} more`));
+  return out;
+}
+
 const parts = {
+  async pilots() { pilotsShown = JSON.stringify(extra.pilots); return { node: pilotsNode() }; },
   async log() { logShown = JSON.stringify(extra.log); return { node: logNode() }; },
   async ships() { shipsShown = JSON.stringify(extra.ships); return { node: shipsNode() }; },
   async system(r) {
@@ -1168,7 +1199,9 @@ window.OpenEVE = {
   // The program hands over lines from the user's own plugins: {system, lines: {<part>: [{text, tone}]}}.
   setExtra(v) {
     extra = v && typeof v === 'object' ? { system: v.system == null ? null : String(v.system), lines: v.lines && typeof v.lines === 'object' ? v.lines : {},
-      ships: v.ships && typeof v.ships === 'object' ? v.ships : null, log: Array.isArray(v.log) ? v.log : null } : { system: null, lines: {}, ships: null, log: null };
+      ships: v.ships && typeof v.ships === 'object' ? v.ships : null, log: Array.isArray(v.log) ? v.log : null,
+      pilots: v.pilots && typeof v.pilots === 'object' ? v.pilots : null } : { system: null, lines: {}, ships: null, log: null, pilots: null };
+    if (PART && route.part === 'pilots') { const s = JSON.stringify(extra.pilots); if (s !== pilotsShown) { pilotsShown = s; view.replaceChildren(pilotsNode()); } }
     if (PART && route.part === 'log') { const s = JSON.stringify(extra.log); if (s !== logShown) { logShown = s; view.replaceChildren(logNode()); } }
     if (PART && route.part === 'ships') { const s = JSON.stringify(extra.ships); if (s !== shipsShown) { shipsShown = s; view.replaceChildren(shipsNode()); } }
     drawExtra();

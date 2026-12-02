@@ -17,6 +17,7 @@ them needs another.
 
 | Part | What it gives you |
 |---|---|
+| **Add-ons** | Extras that ask a service other than OpenEVE, so they stay out until you install them. The first: a Pilots panel from zKillboard. See [Add-ons](#add-ons). |
 | **Client previews** | A small live picture of each of your clients. Click one to bring that client forward. Local only. |
 | **Customs offices** | Who owns the office on each planet of the system you are in. |
 | **Helper** | Hub, a small figure over the game: walks you through setting up the first time, then rolls about and says when something is worth a look (a capital on grid, somebody shooting you, a wormhole taken, a new version). Local only. |
@@ -71,7 +72,7 @@ Shared with the public record (switch: **Share with the public record** in the H
 | Wormhole connections, with the signature id, type, lifetime, mass, size | Selected Item, the Probe Scanner, the wormhole's Show Info window, and the jump itself |
 
 **Never shared:** pilot names, chat, what you copy, your route or destination, timers, your
-character's name, anything from client previews, anything a plugin returns, who flies a ship or what it is called, and the ships around you other than capitals on grid. A program is known to
+character's name, anything from client previews, anything a plugin returns, anything an add-on looks up, who flies a ship or what it is called, and the ships around you other than capitals on grid. A program is known to
 the record only by a random id it makes for itself, stored there as a one-way hash.
 
 The record keeps itself honest by counting: the newest sighting is the picture, and once two
@@ -179,6 +180,35 @@ Everything else about ships stays on your computer: the other hulls on grid, eve
 (capitals too), and the list of hulls you have seen, which holds the last 400 sightings in the
 program's own storage.
 
+## Add-ons
+
+A tick box in the options menu is for what the program does on its own or with the public record.
+An **add-on** makes your computer ask some other service, which then learns something about what
+you are doing. So an add-on is left out until you install it, and its entry says who it asks and
+what they are told. Tray menu, **Add-ons…**, then Install; Remove takes it out again.
+
+Add-ons ship with the program. Nothing is downloaded when you install one: installing is your say
+that this computer may ask that service.
+
+### Pilots (zKillboard)
+
+A Pilots panel: who is in Local with you, their corporation and alliance, kills and losses, how
+dangerous zKillboard rates them, and what they flew this week. The most active come first.
+
+1. Install it (tray menu, Add-ons…).
+2. In the game, click in the Local member list, select all (Ctrl+A / Cmd+A) and copy.
+3. The panel fills in over the next moments. Pilots who speak in Local are added by themselves.
+
+| | |
+|---|---|
+| Who is asked | EVE's own API (`esi.evetech.net`) for the character, corporation and alliance; zKillboard (`zkillboard.com`) for the figures. Straight from your computer. |
+| What they are told | The names in the list you copied and of pilots who spoke in Local. Both see your internet address, as any website does. |
+| What OpenEVE is told | Nothing. The names never go to the public record, and the panel's page asks it nothing. |
+| How fast | zKillboard is a free service run by one person, so it is asked about one pilot every second or so, and each answer is kept for a day (`pilots.json` in the state folder). A full Local takes a minute the first time. If zKillboard says it is busy it is left alone for ten minutes. |
+
+Your own characters are left out. With a private server set for the panels, that server's Pilots
+panel is shown instead.
+
 ## Plugins
 
 A plugin is a small service **you** run. The program asks it about each system you enter and shows
@@ -251,7 +281,7 @@ prints the text read from that picture, row by row. Attach this to a report of a
 
 | | macOS | Windows |
 |---|---|---|
-| Settings (`config.json`, `plugins.json`, layout) | `~/.config/openeve/` | `%APPDATA%\OpenEVE\` |
+| Settings (`config.json`, `plugins.json`, `addons.json`, layout) | `~/.config/openeve/` | `%APPDATA%\OpenEVE\` |
 | State and log (`openeve.log`) | `~/.local/share/openeve/` | `%APPDATA%\OpenEVE\` |
 
 **macOS keeps asking for Screen Recording although it is switched on.** macOS ties that switch to
@@ -271,6 +301,8 @@ openeve/
   recorder.py       follows logs and clipboard, runs the reader, decides what a jump was
   share.py          what goes to the public record
   plugins.py        asks the user's own services and keeps only what the contract allows
+  addons.py         the add-ons there are, and which ones are installed
+  zkill.py          the zKillboard add-on: looks pilots up, slowly, and remembers them
   reader/           what a picture of the client says: the same rules on every system
     once.py           customs offices and structures on entering a system
     watch.py          route, current system, Local count, timers, Probe Scanner, wormhole info

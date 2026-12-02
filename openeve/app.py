@@ -38,7 +38,7 @@ from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
 
-from openeve import buddy, config, logo, paths, plugins, update
+from openeve import addons, buddy, config, logo, paths, plugins, update, zkill
 
 log = logging.getLogger("openeve.app")
 
@@ -63,7 +63,8 @@ PARTS = [
     ("chain", "WORMHOLE CHAIN", (360, 260)),
     ("ships", "SHIPS", (340, 220)),
 ]
-HUB_ONLY = ("pilots",)              # this comes from a private server: it looks pilots up
+HUB_ONLY = ("pilots",)              # this comes from a private server, which looks pilots up; or from the
+                                    # zKillboard add-on, which looks them up from this computer
 PUBLIC_ONLY = ("map", "chain", "ships", "log")      # these exist only as pages of the public record (ships and log
                                                     # are filled in by this program: the record is told nothing)
 SAME_FOR_ALL = ("system",)                 # shown from the public record wherever it is set, private server or not:
@@ -93,6 +94,7 @@ LOOK = [("offices", "Customs offices"), ("citadels", "Citadels in the overview")
         ("wormholes", "Wormholes I go through"), ("ships", "Ships in the overview and scanner"),
         ("share", "Share with the public record")]
 
+PILOTS_SHOWN = 250          # rows the Pilots panel is handed (the most dangerous come first)
 BOXES_WATCH_MAX_AGE = 10    # seconds; older highlight boxes are no longer true
 BOXES_OFFICES_MAX_AGE = 12
 
@@ -237,10 +239,13 @@ def ship_summary(now: dict) -> list:
 
 def part_url(key: str, character: str, system: str = "", dest: str = "") -> QUrl | None:
     """The page for one part: from the public record, or from a private server. None when the part
-    has no page in this setup (pilots needs a private server; the map needs the public one)."""
+    has no page in this setup (pilots needs a private server or the zKillboard add-on; the map needs
+    the public record). With the add-on the pilots page is a page of the public record like Ships and
+    Log: an empty frame this program fills in, which asks the record nothing and tells it nothing."""
     cfg = config.load()
     public = str(cfg.get("public_url") or "").strip().rstrip("/")
-    if key in PUBLIC_ONLY or (key in SAME_FOR_ALL and public) or (config.panel_source() == "public" and key not in HUB_ONLY):
+    local_pilots = key == "pilots" and config.panel_source() != "hub" and addons.has("zkill")
+    if key in PUBLIC_ONLY or local_pilots or (key in SAME_FOR_ALL and public) or (config.panel_source() == "public" and key not in HUB_ONLY):
         if not public:
             return hud_url(part=key, character=character) if key == "log" and config.panel_source() != "public" else None
         q = "?part=%s&system=%s" % (key, encode(system))
@@ -1388,6 +1393,65 @@ class ScreenAccessDialog(QDialog):
         self.hud.quit()
 
 
+class AddOnsDialog(QDialog):
+    """The add-ons there are, and for each who it asks and what it tells them, with one button:
+    Install or Remove. An add-on does nothing until it is installed here."""
+
+    def __init__(self, hud: "Hud"):
+        super().__init__()
+        self.hud = hud
+        self.setWindowTitle("OpenEVE add-ons")
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        box = QVBoxLayout(self)
+        head = QLabel("An add-on makes this computer ask a service other than OpenEVE, so it is left out until "
+                      "you install it. Each one says who it asks and what they are told.", self)
+        head.setWordWrap(True)
+        head.setMinimumWidth(460)
+        box.addWidget(head)
+        self.buttons = {}
+        for a in addons.CATALOG:
+            text = QLabel("<br><b>%s</b><br>%s<br><br><b>Asks:</b> %s<br><b>They are told:</b> %s<br><i>%s</i>"
+                          % (a["name"], a["what"], a["asks"], a["told"], a.get("note") or ""), self)
+            text.setWordWrap(True)
+            box.addWidget(text)
+            b = QPushButton("", self)
+            b.clicked.connect(lambda _=False, key=a["key"]: self.toggle(key))
+            row = QHBoxLayout()
+            row.addWidget(b)
+            row.addStretch(1)
+            box.addLayout(row)
+            self.buttons[a["key"]] = b
+        self.note = QLabel("", self)
+        self.note.setWordWrap(True)
+        box.addWidget(self.note)
+        done = QPushButton("Close", self)
+        done.clicked.connect(self.close)
+        last = QHBoxLayout()
+        last.addStretch(1)
+        last.addWidget(done)
+        box.addLayout(last)
+        self.fill()
+
+    def fill(self):
+        have = addons.installed()
+        for key, b in self.buttons.items():
+            b.setText("Remove" if key in have else "Install")
+
+    def toggle(self, key: str):
+        name = addons.known(key)["name"]
+        if addons.has(key):
+            addons.remove(key)
+            self.note.setText("%s is removed. It asks nobody anything from now on." % name)
+        else:
+            addons.install(key)
+            self.note.setText("%s is installed." % name + (
+                " With a private server set for the panels, its own Pilots panel is the one shown."
+                if key == "zkill" and config.panel_source() == "hub" else ""))
+        self.fill()
+        self.hud.addons_changed()
+
+
 class SettingsDialog(QDialog):
     """Where the server is and the tokens it gave. Anyone but the author needs this to start at all."""
 
@@ -1490,6 +1554,8 @@ class Hud(QObject):
         self._extra_asked = ("", 0.0, 0)            # that system, when, and how many times so far
         self._extra_busy = False
         self._capital_called = time.time()          # capitals that came on grid before this are not called out again
+        self.lookup: zkill.Lookup | None = None     # the zKillboard add-on's pilot lookup, once it is installed
+        self.addons_window = None
         self.extra_ready.connect(self._got_extra)
         self._list_error = ""
         self.tray = QSystemTrayIcon(tray_icon(), self)
@@ -1581,6 +1647,8 @@ class Hud(QObject):
         self.slow.stop()
         self.fast.stop()
         self.stop_recorder()
+        if self.lookup is not None:
+            self.lookup.stop()
         self.detach(keep_choice=True)
         if self.buddy is not None:
             self.buddy.close_all()
@@ -1801,11 +1869,12 @@ class Hud(QObject):
         lines = dict(self._extra[1]) if self._extra[0] == system else {}
         own, ships = self.ship_lines(who, system)
         rows = self.log_rows(who)
+        pilots, pilots_at = self.pilot_rows(who, system)
         if own:
             lines["system"] = own + list(lines.get("system") or [])
         mine = "window.OpenEVE&&window.OpenEVE.setExtra&&window.OpenEVE.setExtra(%s)" % json.dumps(
-            {"system": system, "lines": lines, "ships": ships, "log": rows})
-        said = (system, dest, json.dumps(own), rows[0]["at"] if rows else 0)
+            {"system": system, "lines": lines, "ships": ships, "log": rows, "pilots": pilots})
+        said = (system, dest, json.dumps(own), rows[0]["at"] if rows else 0, pilots_at)
         for p in self.parts:
             if not is_public(p.web._url):
                 continue
@@ -1815,6 +1884,26 @@ class Hud(QObject):
             self._told[p.key] = (said, now)
             p.web.page().runJavaScript(call)
             p.web.page().runJavaScript(mine)
+
+    def pilot_rows(self, who: str, system: str):
+        """The zKillboard add-on's Pilots panel: (what the page is handed, something that changes when
+        it does). (None, 0) while the add-on is not installed: then nobody is looked up at all."""
+        if not addons.has("zkill"):
+            if self.lookup is not None:
+                self.lookup.stop()
+                self.lookup = None
+            return None, 0
+        rec = getattr(self.recorder, "recorder", None)
+        try:
+            names = rec.local_names(who, system) if rec else []
+        except Exception:               # the recorder's own thread is changing them: next time
+            return None, 0
+        if self.lookup is None:
+            self.lookup = zkill.Lookup()
+        got = self.lookup.ask(names)
+        got["system"], got["total"] = system, len(got["rows"])
+        got["rows"] = got["rows"][:PILOTS_SHOWN]
+        return got, (self.lookup.version, len(names), got["busy"])
 
     def log_rows(self, who: str) -> list:
         """The Log panel's rows for a character: what this program noticed, newest first. They are
@@ -2198,6 +2287,7 @@ class Hud(QObject):
             m.addAction("Reset layout").triggered.connect(lambda _=False: self.reset_layout())
         m.addSeparator()
         m.addAction("Show the tour again").triggered.connect(lambda _=False: self.restart_guide())
+        m.addAction("Add-ons…").triggered.connect(lambda _=False: self.open_addons())
         m.addAction("Settings…").triggered.connect(lambda _=False: self.open_settings())
         m.addAction("Quit").triggered.connect(lambda _=False: self.quit())
 
@@ -2318,6 +2408,23 @@ class Hud(QObject):
 
     def _settings_closed(self, *_):
         self.settings = None
+
+    def open_addons(self):
+        if self.quitting:
+            return
+        if self.addons_window is None:
+            self.addons_window = AddOnsDialog(self)
+            self.addons_window.destroyed.connect(lambda *_: setattr(self, "addons_window", None))
+        self.addons_window.show()
+        self.addons_window.raise_()
+        self.addons_window.activateWindow()
+
+    def addons_changed(self):
+        """An add-on was installed or removed: the panels are laid out again, with or without its own."""
+        if "zkill" in addons.installed():
+            self.store.set("show.pilots", True)
+        if self.attached:
+            self.attach(self.attached)
 
     def settings_changed(self):
         """New server or tokens: load every page again and give the recorder the new settings."""
