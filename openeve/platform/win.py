@@ -356,6 +356,10 @@ def open_capture_settings():
     pass
 
 
+def reset_capture():
+    return False
+
+
 def capture_allowed():
     return True              # Windows asks no permission for this
 

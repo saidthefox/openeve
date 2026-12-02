@@ -1353,17 +1353,31 @@ class ScreenAccessDialog(QDialog):
             "1. Open System Settings &rsaquo; Privacy &amp; Security &rsaquo; Screen &amp; System Audio Recording "
             "and switch OpenEVE on.<br>"
             "2. Restart OpenEVE. macOS only lets a restarted program use it.<br><br>"
+            "<b>Already switched on, and still asked?</b> After an update the switch you see can belong to "
+            "the old version. <i>Reset and ask again</i> makes macOS forget it and ask afresh: allow it, "
+            "then restart OpenEVE.<br><br>"
             "Nothing is recorded or sent as a picture. It is read as text on this computer.", self)
         text.setWordWrap(True)
         text.setMinimumWidth(420)
         box.addWidget(text)
+        self.note = QLabel("", self)
+        self.note.setWordWrap(True)
+        box.addWidget(self.note)
         row = QHBoxLayout()
-        for label, act in (("Open System Settings", plat.open_capture_settings), ("Restart OpenEVE", self.restart),
-                           ("Later", self.close)):
+        for label, act in (("Open System Settings", plat.open_capture_settings), ("Reset and ask again", self.reset),
+                           ("Restart OpenEVE", self.restart), ("Later", self.close)):
             b = QPushButton(label, self)
             b.clicked.connect(lambda _=False, act=act: act())
             row.addWidget(b)
         box.addLayout(row)
+
+    def reset(self):
+        """The switch is on and macOS still says no: it is an older build's. Forget it and ask again."""
+        if plat.reset_capture():
+            self.note.setText("Done. macOS has forgotten the old switch and is asking again: allow OpenEVE, then choose Restart OpenEVE.")
+        else:
+            self.note.setText("That could not be done from here. In System Settings, select OpenEVE in the Screen Recording list, "
+                              "remove it with the minus button, then start OpenEVE again.")
 
     def restart(self):
         bundle = app_bundle()

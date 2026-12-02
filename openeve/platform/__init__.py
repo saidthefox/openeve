@@ -19,6 +19,7 @@ one, reading the text in a picture, and the clipboard. One module per system, sa
   capture_allowed()           -> may this program take pictures of other windows (asks, on macOS)
   capture_ready()             -> the same, without asking
   open_capture_settings()     -> macOS: open the settings page where the user allows it
+  reset_capture()             -> macOS: forget a switch left over from an older build, and ask afresh
   eve_logs_dir()              -> EVE's logs folder
   NAME                        -> "mac" | "windows" | "none"
 

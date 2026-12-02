@@ -167,7 +167,15 @@ def test_the_screen_recording_window_names_both_steps(monkeypatch):
     text = d.findChild(QLabel).text()
     assert "Screen" in text and "Restart OpenEVE" in text
     buttons = {b.text(): b for b in d.findChildren(QPushButton)}
-    assert set(buttons) == {"Open System Settings", "Restart OpenEVE", "Later"}
+    assert set(buttons) == {"Open System Settings", "Reset and ask again", "Restart OpenEVE", "Later"}
+    # the switch that is on and does nothing (an older build's): one click forgets it and asks afresh
+    resets = []
+    monkeypatch.setattr(app.plat, "reset_capture", lambda: resets.append(1) or True, raising=False)
+    buttons["Reset and ask again"].click()
+    assert resets == [1] and "Restart OpenEVE" in d.note.text()
+    monkeypatch.setattr(app.plat, "reset_capture", lambda: False, raising=False)
+    buttons["Reset and ask again"].click()
+    assert "minus button" in d.note.text()
     buttons["Open System Settings"].click()
     buttons["Restart OpenEVE"].click()
     assert opened == [1] and quit_ == [1]

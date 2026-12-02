@@ -254,6 +254,12 @@ prints the text read from that picture, row by row. Attach this to a report of a
 | Settings (`config.json`, `plugins.json`, layout) | `~/.config/openeve/` | `%APPDATA%\OpenEVE\` |
 | State and log (`openeve.log`) | `~/.local/share/openeve/` | `%APPDATA%\OpenEVE\` |
 
+**macOS keeps asking for Screen Recording although it is switched on.** macOS ties that switch to
+one exact build of a program that is not signed by a registered developer, so after an update the
+switch you see belongs to the old version. In the window that asks, choose **Reset and ask again**,
+allow OpenEVE when macOS asks, then **Restart OpenEVE**. By hand: remove OpenEVE from the Screen
+Recording list with the minus button (switching it off and on is not enough) and start it again.
+
 The program was called Fox HUD before 0.3.0. The first start of a newer version moves its old folders
 (`eve-hud`, `FoxHUD`) to these names, so settings and layouts carry over.
 

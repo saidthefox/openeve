@@ -219,5 +219,26 @@ def open_capture_settings():
         pass
 
 
+def reset_capture():
+    """Make macOS forget what it holds about this program and Screen Recording, then ask afresh.
+    For the switch that is on and does nothing: macOS ties it to one exact build of an unsigned
+    program, so after an update the switch shown belongs to the old build. Returns True when the
+    reset was done (the question macOS then asks is the user's to answer)."""
+    try:
+        from Foundation import NSBundle
+        ident = str(NSBundle.mainBundle().bundleIdentifier() or "")
+    except Exception:
+        ident = ""
+    if not re.fullmatch(r"[A-Za-z0-9.\-]+", ident) or ident.startswith(("org.python", "com.apple")):
+        return False                # run from source: there is no entry of our own to forget
+    try:
+        done = subprocess.run(["/usr/bin/tccutil", "reset", "ScreenCapture", ident], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if done:
+        Quartz.CGRequestScreenCaptureAccess()
+    return done
+
+
 def eve_logs_dir():
     return os.path.expanduser("~/Documents/EVE/logs")
