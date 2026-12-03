@@ -840,7 +840,7 @@ const pages = {
           h('a', { href: '/data/latest.json' }, '/data/latest.json'), '.'),
         'Please take that file instead of reading the addresses these pages use. Those are limited, and other websites cannot call them, so that the pages stay up for everyone on a free database.',
         'Pilot counts, signatures and wormhole connections are not in the file: they are out of date within the hour.'),
-      sec('Legal', 'EVE Online and all related names and data are property of CCP hf. This project is not affiliated with or endorsed by CCP.'));
+      sec('Legal', 'EVE Online and all related names and data are property of Fenris Creations (FC, formerly CCP). This project is not affiliated with or endorsed by FC.'));
     return { node: out, title: 'About \u00b7 OpenEVE' };
   },
 

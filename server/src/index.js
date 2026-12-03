@@ -146,7 +146,7 @@ async function makeDump(env) {
   const at = iso(new Date()), of = k => rows.filter(r => r.kind === k && BY_ID.has(r.system_id))
     .map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.subject, r.value, r.since, r.seen_at, r.agree]; });
   const text = JSON.stringify({ made_at: at, made: "once a day", times: "EVE time (UTC)",
-    note: "agree = how many different players' programs reported the current value. EVE Online and its data are property of CCP hf.",
+    note: "agree = how many different players' programs reported the current value. EVE Online and its data are property of Fenris Creations (FC, formerly CCP).",
     // (what: "office", or "skyhook" for an Orbital Skyhook standing in the customs office's place)
     offices: { columns: ["system", "region", "planet", "owner", "since", "seen_at", "agree", "what"],
       rows: rows.filter(r => r.kind === "office" && BY_ID.has(r.system_id)).map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.subject, r.value, r.since, r.seen_at, r.agree, r.extra === "skyhook" ? "skyhook" : "office"]; }) },

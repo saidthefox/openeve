@@ -346,5 +346,5 @@ and ratings come from the EVE University wiki.
 
 OpenEVE is released under the [MIT licence](LICENSE).
 
-EVE Online and all related names and data are property of CCP hf. This project is not affiliated
-with or endorsed by CCP.
+EVE Online and all related names and data are property of Fenris Creations (FC, formerly CCP).
+This project is not affiliated with or endorsed by FC.
