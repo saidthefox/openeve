@@ -236,3 +236,37 @@ def test_a_jump_is_said_by_the_quick_looks_without_waiting_for_the_next_full_loo
     assert here and here[0][1] == {"kind": "here", "character": "Test Pilot", "system": "Maal"}
     assert here[0][0] < 1.0, "said long before the second full look, three seconds in"
     assert len(here) == 1, "and not said again while the recorder catches up"
+
+
+def test_small_rows_are_read_again_enlarged_and_kept_only_when_two_cuts_agree(monkeypatch):
+    from openeve.reader import once
+    img = Image.new("RGB", (2000, 1000))
+    full = [("Local\t27.4 AU Orbital Skyhook (IJDVW\t[Another Drone Regions Crab Corp]", (0.05, 0.40, 0.9, 0.02),
+             [[0.05, 0.40, 0.05, 0.02], [0.5, 0.40, 0.2, 0.02], [0.72, 0.40, 0.23, 0.02]]),
+            ("28.0 AU Orbital Skyhook (UDVW-O II) [Another Drone Regions Crab Corp]", (0.5, 0.45, 0.45, 0.02), [[0.5, 0.45, 0.45, 0.02]]),
+            ("27.3 AU UDVW-O - Star", (0.5, 0.5, 0.2, 0.02), [[0.5, 0.5, 0.2, 0.02]])]
+    planets = lambda texts: sorted(e["planet"] for e in parse.parse(texts, UDVW, [], expected=UDVW[0]))
+    sizes = []
+
+    def reader(answers):
+        def read(pic, min_height=900, pieces=False):
+            sizes.append(pic.size)
+            return [(answers.pop(0), (0.0, 0.25, 1.0, 0.5), [[0.0, 0.25, 1.0, 0.5]])]
+        return read
+
+    iv, ii = "Orbital Skyhook (UDVW-O %s) [Another Drone Regions Crab Corp]" % "IV", "Orbital Skyhook (UDVW-O II) [Another Drone Regions Crab Corp]"
+    monkeypatch.setattr(once.vision, "read_lines", reader([iv, iv, ii, ii]))
+    got = once._closer(img, full, 54, planets)
+    assert planets([t for t, _, _ in got]) == ["UDVW-O II", "UDVW-O IV"]
+    assert sizes[0][1] == 3 * (20 + 2 * 9) and sizes[1][1] == 3 * (20 + 2 * 17)      # the row and some around it, three times the size
+    x, y, w, h = got[0][1]                                                           # in the whole picture's terms,
+    assert 0.49 < x < 0.5 and 0.95 < x + w < 0.96 and 0.4 < y < 0.41                 # from "Orbital Skyhook", not from "Local"
+    # the two cuts disagree: not kept
+    monkeypatch.setattr(once.vision, "read_lines", reader([iv, iv.replace("IV", "Ill"), ii, ii]))
+    assert planets([t for t, _, _ in once._closer(img, full, 54, planets)]) == ["UDVW-O II"]
+    # two rows read as the same planet: neither kept
+    monkeypatch.setattr(once.vision, "read_lines", reader([ii, ii, ii, ii]))
+    assert once._closer(img, full, 54, planets) == []
+    # rows tall enough, or a reader that needs no help: nothing is read again
+    monkeypatch.setattr(once.vision, "read_lines", reader([]))
+    assert once._closer(img, full, 30, planets) == [] and once._closer(img, full, 0, planets) == []

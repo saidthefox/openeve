@@ -15,6 +15,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 import requests
+from PIL import Image
 
 from .. import config, paths
 from .. import platform as vision
@@ -84,6 +85,50 @@ def _structures(full, system):
     return out
 
 
+PADS = (0.45, 0.85)          # how much around a row is cut out with it, in row heights: two cuts, two readings
+
+
+def _closer(img, full, target, planets, pads=PADS):
+    """The office and skyhook rows of one capture, each cut out alone and read again three times the
+    size: rows like `full`'s, boxes as fractions of the whole picture. [] where the system's reader
+    needs no such help (`target` is the row height in px it reads surely, 0 for none) or the rows
+    are tall enough. `planets(texts)` says which planets some lines name.
+
+    Windows' reader loses the end of a small row: "(UDVW-O IV)" at 19 px came back as "(IJDVW".
+    Enlarged it reads more, and not always right: the same row came back as "(UDVW-O Ill)", another
+    planet, depending on how much of the picture around it went in. So a row is read twice, cut
+    two ways, and kept only when both readings name the same planet, and no other row names it too."""
+    hit = [(t, b, segs) for t, b, segs in full if parse.what_of(t)]
+    if not target or not hit:
+        return []
+    W, H = img.size
+    tall = max(1.0, sorted(b[3] for _, b, _ in hit)[len(hit) // 2] * H)
+    if tall * 2 > target:
+        return []
+    kept = []
+    for t, b, segs in hit:
+        # from where the row first names an office or a skyhook (not a panel left of the overview) to its end
+        left = next((sb[0] for seg, sb in zip(t.split("	"), segs) if parse.what_of(seg)), b[0])
+        reads = []
+        for pad in pads:
+            p = round(pad * tall)
+            x0, y0 = max(0, int(left * W) - p), max(0, int(b[1] * H) - p)
+            x1, y1 = min(W, int((b[0] + b[2]) * W) + p), min(H, int((b[1] + b[3]) * H) + p)
+            w, h = x1 - x0, y1 - y0
+            if w < 1 or h < 1:
+                break
+            big = img.crop((x0, y0, x1, y1)).resize((w * 3, h * 3), Image.LANCZOS)
+            reads.append([(t2, [(x0 + b2[0] * w) / W, (y0 + b2[1] * h) / H, b2[2] * w / W, b2[3] * h / H],
+                           [[(x0 + sb[0] * w) / W, (y0 + sb[1] * h) / H, sb[2] * w / W, sb[3] * h / H] for sb in s2])
+                          for t2, b2, s2 in vision.read_lines(big, min_height=1, pieces=True)])
+        named = [planets([t2 for t2, _, _ in r]) for r in reads]
+        if len(named) == len(pads) and named[0] and all(n == named[0] for n in named):
+            kept.append((named[0], reads[0]))
+    # each row is another planet: two rows read as the same one means one of them was misread
+    told = Counter(p for ps, _ in kept for p in ps)
+    return [line for ps, lines in kept if all(told[p] == 1 for p in ps) for line in lines]
+
+
 def read_once(system_name, character=None, attempts=3, client="openeve"):
     if not vision.capture_allowed():
         return {"ok": False, "reason": "no_screen_permission"}
@@ -129,7 +174,13 @@ def read_once(system_name, character=None, attempts=3, client="openeve"):
             sshown = [(n, box) for n, (_, box) in got.items()] or sshown
         if not want_offices:
             continue
-        for e in parse.parse([t for t, _ in lines], systems, corps, expected=s):
+        # The enlarged second read of the rows is the better one; the first stands for a planet it missed.
+        near = _closer(img, full, getattr(vision, "ROW_TEXT", 0) if want_offices else 0,
+                       lambda texts: sorted(e["planet"] for e in parse.parse(texts, systems, corps, expected=s)))
+        got = parse.parse([t for t, _, _ in near], systems, corps, expected=s)
+        got += [e for e in parse.parse([t for t, _ in lines], systems, corps, expected=s)
+                if e["planet"] not in {g["planet"] for g in got}]
+        for e in got:
             corp = _trusted(e, corps)
             votes.setdefault(e["planet"], Counter())[corp] += 1
             whats.setdefault(e["planet"], Counter())[e["what"]] += 1
@@ -137,10 +188,10 @@ def read_once(system_name, character=None, attempts=3, client="openeve"):
                 raws.setdefault((e["planet"], corp), e["raw"])
         boxes = [b for t, b in lines if parse.what_of(t)] or boxes
         rows = []                # each overview row read as an office or a skyhook, for the HUD's highlight boxes
-        for t, _, segs in full:
+        for t, _, segs in near + full:
             for seg, box in zip(t.split("\t"), segs):
                 got = parse.parse([seg], systems, corps, expected=s) if parse.what_of(seg) else []
-                if got:
+                if got and got[0]["planet"] not in {p for p, _ in rows}:
                     rows.append((got[0]["planet"], list(box)))
         shown = rows or shown
     # A structure counts when two captures read its name letter for letter the same.
