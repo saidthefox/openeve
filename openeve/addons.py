@@ -42,9 +42,10 @@ def installed(path=None):
     second, so the file is only read again when it has changed."""
     path = path or FILE
     try:
-        stamp = os.stat(path).st_mtime_ns
+        st = os.stat(path)
     except OSError:
         return set()
+    stamp = (st.st_mtime_ns, st.st_size)
     if _memo.get(path, (None,))[0] != stamp:
         try:
             with open(path, encoding="utf-8") as f:
@@ -65,6 +66,7 @@ def _write(keys, path=None):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(sorted(keys), f)
     os.replace(tmp, path or FILE)
+    _memo.pop(path or FILE, None)       # two changes can carry the same time (Windows keeps it coarsely)
 
 
 def install(key, path=None):
