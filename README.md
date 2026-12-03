@@ -20,7 +20,7 @@ them needs another.
 | **Add-ons** | Extras that ask a service other than OpenEVE, so they stay out until you install them. The first: a Pilots panel from zKillboard. See [Add-ons](#add-ons). |
 | **Client previews** | A small live picture of each of your clients. Click one to bring that client forward. Local only. |
 | **Customs offices** | Who owns the office on each planet of the system you are in. |
-| **Helper** | Hub, a small figure over the game: walks you through setting up the first time, then rolls about and says when something is worth a look (a capital on grid, somebody shooting you, a wormhole taken, a new version). Local only. |
+| **Helper** | Hub, a small figure over the game: walks you through setting up the first time, then rolls about and now and then gives a tip about the program or says a new version is out. He says nothing about what happens in the game. Local only. |
 | **Log** | What the program noticed for your pilot: systems entered, Local chat, who shot at you, wormholes taken, timers read. Local only. |
 | **Map** | The region's gates as a schematic or in space, with last-hour jumps, kills and pilot counts. |
 | **Pilots in Local** | How many pilots are in Local, as a number. |

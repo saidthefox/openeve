@@ -1,4 +1,4 @@
-"""Hub, the helper: what it finds worth saying, the order it says things in, and that it draws."""
+"""Hub, the helper: that it keeps to the program, the order it says things in, and that it draws."""
 import time
 
 import pytest
@@ -32,30 +32,30 @@ def qt():
     return QApplication.instance() or QApplication([])
 
 
-def test_what_is_worth_saying():
-    assert buddy.worth_saying({"kind": "capital", "text": "capital on grid in Amamake: Nyx"}) == ("Capital on grid in Amamake: Nyx!", "danger", True)
-    assert buddy.worth_saying({"kind": "combat", "text": "attacked by Some Pilot (Rifter)"})[2] is True
-    assert buddy.worth_saying({"kind": "combat", "text": "attacking Some Pilot"}) is None          # your own shooting is no news
-    assert buddy.worth_saying({"kind": "wormhole", "text": "through a wormhole from Jita to J123456"})[1] == "good"
-    for quiet in ({"kind": "system", "text": "entered Jita"}, {"kind": "local_chat", "text": "a: b"}, {"kind": "capital", "text": ""}):
-        assert buddy.worth_saying(quiet) is None
-
-
-def test_it_says_new_rows_once_and_shouts_first(qt):
+def test_it_says_nothing_about_the_game(qt):
+    """The helper is about the program: the tour, a tip, a new version. Whatever is in the log (a
+    capital, somebody shooting), it stays quiet about it."""
+    assert not hasattr(buddy, "worth_saying") and not hasattr(buddy.Buddy, "look_at_log")
+    assert not any(w in " ".join(buddy.TIPS).lower() for w in ("called out", "attacked", "shout"))
     hud = FakeHud()
     b = buddy.Buddy(hud)
-    hud.rows = [{"at": "1", "kind": "capital", "text": "capital on grid in Old: Avatar"}]
-    b.look_at_log("Test Pilot")
-    assert not b.queue                                   # what was in the log before it started is old news
     hud.rows = [{"at": "3", "kind": "capital", "text": "capital on grid in Amamake: Nyx"},
-                {"at": "2", "kind": "wormhole", "text": "through a wormhole from A to B"}] + hud.rows
-    b.look_at_log("Test Pilot")
-    assert [q[0] for q in b.queue] == ["Capital on grid in Amamake: Nyx!", "Noted: through a wormhole from A to B."]
-    b.look_at_log("Test Pilot")
-    assert len(b.queue) == 2                             # nothing new: nothing more
+                {"at": "2", "kind": "combat", "text": "attacked by Some Pilot (Rifter)"}]
+    b.set_area(QRect(0, 0, 1200, 800))
+    for _ in range(5):
+        b.step()
+    assert not b.queue and b.said is None
+    b.close_all()
+
+
+def test_it_says_what_the_program_asks_it_to_and_draws(qt):
+    hud = FakeHud()
+    b = buddy.Buddy(hud)
+    b.say("OpenEVE 9.9 is out.", tone="good", shout=True)
+    b.say("Double-click a panel's top strip to roll it up.")
     b.set_area(QRect(0, 0, 1200, 800))
     b.step()
-    assert b.said[0].startswith("Capital on grid") and b.hop > 0 and b.isVisible() and b.bubble.isVisible()
+    assert b.said[0].startswith("OpenEVE 9.9") and b.hop > 0 and b.isVisible() and b.bubble.isVisible()
     assert QRect(0, 0, 1200, 800).contains(b.geometry()) and QRect(0, 0, 1200, 800).contains(b.bubble.geometry())
     b.grab()                                             # it draws
     b.hush()

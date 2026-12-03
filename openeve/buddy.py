@@ -1,10 +1,10 @@
 """Hub, the helper: the OpenEVE mark with a face, a small figure over the game that rolls about,
-walks a new user through setting up, and says when something worth a look has happened (a capital
-on grid, somebody shooting, a wormhole taken, a new version).
+walks a new user through setting up, and says things about the program itself (a tip, a new
+version).
 
-Like every window laid over the client it never takes the keyboard. It only ever reads what the
-program already noticed for the Log panel, and what it says is shown on this computer and nowhere
-else. "Helper" in the HUD menu switches it off."""
+It says nothing about the game: it does not read the log or the screen, and it never calls out
+what happens in space. Like every window laid over the client it never takes the keyboard, and
+what it says is shown on this computer and nowhere else. "Helper" in the HUD menu switches it off."""
 import math
 import random
 import time
@@ -23,7 +23,7 @@ NOTE_SECONDS, SHOUT_SECONDS = 9.0, 14.0
 TONES = {"plain": QColor(115, 204, 255), "good": QColor(90, 210, 130), "warn": QColor(224, 166, 60), "danger": QColor(240, 80, 70)}
 
 # The tour a new user gets, one bubble at a time. {menu} is where the program's icon lives on this system.
-WELCOME = "Hi, I'm Hub, OpenEVE's helper. I put small panels over your EVE window and tell you when something is worth a look."
+WELCOME = "Hi, I'm Hub, OpenEVE's helper. I put small panels over your EVE window and show you how the program works."
 WAIT_FOR_EVE = "Start EVE and log in. I will find the client and put the panels over it."
 PICK_A_PILOT = "I can see {n} clients. Click the OpenEVE icon in the {menu} and choose “Attach to” your pilot."
 TOUR = [
@@ -38,24 +38,8 @@ TIPS = [
     "The Map panel is off at first. Switch it on from the HUD button's menu.",
     "Sitting on a wormhole when you jump records the connection for everyone.",
     "Other clients can show as small live previews: “Other clients” in the menu.",
-    "Capitals on your grid are called out here, and shown on the record for 15 minutes.",
+    "Add-ons are extras that ask other services, such as zKillboard: tray menu, Add-ons.",
 ]
-
-
-def worth_saying(row):
-    """What the helper makes of one row of the log: (text, tone, shout) or None to stay quiet."""
-    kind, text = row.get("kind"), str(row.get("text") or "")
-    if not text:
-        return None
-    if kind == "capital":
-        return text[:1].upper() + text[1:] + "!", "danger", True
-    if kind == "combat" and text.startswith("attacked by"):
-        return "You are being " + text + "!", "danger", True
-    if kind == "wormhole":
-        return "Noted: " + text + ".", "good", False
-    if kind == "timer":
-        return text[:1].upper() + text[1:] + ".", "warn", False
-    return None
 
 
 class Bubble(QWidget):
@@ -131,8 +115,6 @@ class Buddy(QWidget):
         self.hop = 0.0                      # seconds of hopping left (a shout)
         self.said = None                    # (text, tone, until, sticky, buttons) on show
         self.queue = []
-        self.seen = None                    # the newest log row already looked at
-        self.next_look = 0.0
         self.next_wander = time.monotonic() + random.uniform(*WANDER)
         self.drag = None
         self.moved = False
@@ -201,26 +183,6 @@ class Buddy(QWidget):
             self.hop = 1.6
         self.bubble.say(text, tone, buttons)
 
-    def look_at_log(self, who):
-        """New rows of the log since the last look: say the ones worth saying."""
-        rows = self.hud.log_rows(who) if who else []
-        if not rows:
-            return
-        newest = (rows[0].get("at"), rows[0].get("text"))
-        if self.seen is None:               # just started: what is already in the log is old news
-            self.seen = newest
-            return
-        fresh = []
-        for r in rows:
-            if (r.get("at"), r.get("text")) == self.seen:
-                break
-            fresh.append(r)
-        self.seen = newest
-        for r in reversed(fresh[:4]):
-            got = worth_saying(r)
-            if got:
-                self.say(got[0], got[1], shout=got[2], front=got[2])
-
     # ---- moving
 
     def step(self):
@@ -230,9 +192,6 @@ class Buddy(QWidget):
         if a is None or not self.on():
             self.away()
             return
-        if now >= self.next_look:
-            self.next_look = now + 1.0
-            self.look_at_log(self.hud.attached)
         self._next(now)
         lo, hi = a.left() + 4, a.right() - SIZE - 4
         home = lo + self.fx * max(1, hi - lo)

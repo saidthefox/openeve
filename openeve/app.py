@@ -2335,7 +2335,7 @@ class Hud(QObject):
         if not isinstance(stage, int) or stage < 1:
             self.tour_step(1)
         elif not b.said and not b.queue:
-            self.tour_step(stage)           # interrupted (a restart, a shout): pick the step up again
+            self.tour_step(stage)           # interrupted (a restart, another notice): pick the step up again
 
     def tour_step(self, n: int):
         b = self.buddy
