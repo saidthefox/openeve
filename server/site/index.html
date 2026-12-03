@@ -15,8 +15,8 @@
 try { if (new URLSearchParams(location.search).has('app') || /QtWebEngine/.test(navigator.userAgent)) sessionStorage.setItem('openeve.inapp', '1'); if (sessionStorage.getItem('openeve.inapp')) document.documentElement.classList.add('inapp'); } catch (e) {}</script>
 <!-- Deploying: change the ?v= value (all three places) whenever any file of the site changes. Every script loads its
      siblings with the same value, so a cache can never serve a mix of two versions. -->
-<link rel="stylesheet" href="/style.css?v=35">
-<link rel="stylesheet" href="/site.css?v=35">
+<link rel="stylesheet" href="/style.css?v=36">
+<link rel="stylesheet" href="/site.css?v=36">
 </head>
 <body>
 <header id="top"><div class="bar">
@@ -27,6 +27,7 @@ try { if (new URLSearchParams(location.search).has('app') || /QtWebEngine/.test(
     <a href="/?wormholes" data-nav data-p="wormholes chain">Wormholes</a>
     <a href="/?scanned" data-nav data-p="scanned">Scanned sites</a>
     <a href="/?thera" data-nav data-p="thera">Thera routes</a>
+    <a href="/?hud" data-nav data-p="hud">HUD</a>
     <a href="/?about" data-nav data-p="about">About</a>
   </nav>
   <div id="topsearch"></div>
@@ -43,8 +44,9 @@ try { if (new URLSearchParams(location.search).has('app') || /QtWebEngine/.test(
   <a href="/?wormholes" data-nav data-p="wormholes chain"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5"/></svg>Wormholes</a>
   <a href="/?scanned" data-nav data-p="scanned"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5"/><path d="M10 2v4M10 14v4M2 10h4M14 10h4"/></svg>Sites</a>
   <a href="/?thera" data-nav data-p="thera"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="15" r="2"/><circle cx="16" cy="5" r="2"/><path d="M5.5 13.5C9 10 8 8 14.3 6"/></svg>Thera</a>
+  <a href="/?hud" data-nav data-p="hud"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="11" rx="1.5"/><rect x="4.5" y="5.5" width="4" height="3"/><rect x="11.5" y="9.5" width="4" height="3"/><path d="M7 17.5h6"/></svg>HUD</a>
 </nav>
 <noscript><p class="empty">This site needs JavaScript to read the data.</p></noscript>
-<script type="module" src="/app.js?v=35"></script>
+<script type="module" src="/app.js?v=36"></script>
 </body>
 </html>

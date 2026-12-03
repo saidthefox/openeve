@@ -144,6 +144,9 @@
 /* get the program */
 .site .steps { margin: 0; padding-left: 20px; line-height: 1.6; }
 .site .prose .getrow { margin: 4px 0 22px; }
+.site .prose .shot { margin: 12px 0 4px; }
+.site .prose .shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.site .prose .shot figcaption { color: var(--dim); font-size: 12.5px; margin-top: 5px; }
 
 @media (max-width: 1080px) {
   .site #top nav a { padding: 6px 7px; }
@@ -156,7 +159,7 @@
   .site #top nav { display: none; }
   .site #topsearch { order: 3; width: 100%; margin: 0; }
   .site .getbtn { margin-left: auto; padding: 5px 12px; }
-  .site #tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: 58px;
+  .site #tabbar { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: 58px;
     background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }
   .site #tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--dim); font-size: 11px; }
   .site #tabbar a:hover { text-decoration: none; }

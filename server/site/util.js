@@ -99,6 +99,7 @@ export const href = {
   regions: () => '/?regions',
   changes: () => '/?changes',
   get: () => '/?get',
+  hud: () => '/?hud',
   privacy: () => '/?privacy',
   scanned: from => '/?scanned' + (from ? '&from=' + encodeURIComponent(from) : ''),
   thera: (from, to) => '/?thera' + (from ? '&from=' + encodeURIComponent(from) : '') + (to ? '&to=' + encodeURIComponent(to) : ''),

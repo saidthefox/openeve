@@ -426,6 +426,9 @@ const needSystem = () => empty('Waiting for the current system.');
 // null the buttons lead to the "Get the program" page, which then says that public downloads are not open yet.
 const RELEASES = 'https://github.com/saidthefox/openeve/releases/latest';
 const DOWNLOADS = { windows: RELEASES + '/download/OpenEVE-windows.zip', macos: RELEASES + '/download/OpenEVE-macos.zip' };
+// Pictures on the HUD page: name -> { alt, v }, for a file site/hud/<name>.png. Names the page knows: overview,
+// detached, attached, arranging, menu, previews.
+const HUD_SHOTS = {};
 const OSNAME = { windows: 'Windows', macos: 'macOS' };
 const INAPP = document.documentElement.classList.contains('inapp');     // shown inside the program's own window
 const OS = (() => {
@@ -838,10 +841,41 @@ const pages = {
       sec('Where other data comes from', 'Thera and Turnur connections come from EVE-Scout. Jumps, kills, sovereignty, faction warfare and incursions come from EVE\u2019s public API (ESI), refreshed hourly. DED complex names and ratings come from the EVE University wiki.'),
       sec('Using the data', h('p', null, 'The record is free to use. One file holds every customs office owner and every structure on record, and is made again once a day: ',
           h('a', { href: '/data/latest.json' }, '/data/latest.json'), '.'),
-        'Please take that file instead of reading the addresses these pages use. Those are limited, and other websites cannot call them, so that the pages stay up for everyone on a free database.',
+        'If you are building something with the record, that file is the place to get it: it is complete, it has a fixed address, and it is the part meant for other programs and websites.',
         'Pilot counts, signatures and wormhole connections are not in the file: they are out of date within the hour.'),
       sec('Legal', 'EVE Online and all related names and data are property of Fenris Creations (FC, formerly CCP). This project is not affiliated with or endorsed by FC.'));
     return { node: out, title: 'About \u00b7 OpenEVE' };
+  },
+
+  // The HUD, shown and explained. A picture appears once its file is in site/hud/ and its name is in HUD_SHOTS.
+  async hud() {
+    const sec = (title, ...kids) => h('section', null, h('h2', null, title), kids.map(p => (typeof p === 'string' ? h('p', null, p) : p)));
+    const shot = name => (HUD_SHOTS[name] ? h('figure', { class: 'shot' }, h('img', { src: `/hud/${name}.png?v=${HUD_SHOTS[name].v || 1}`, alt: HUD_SHOTS[name].alt, loading: 'lazy' }),
+      h('figcaption', null, HUD_SHOTS[name].alt)) : null);
+    const out = h('div', { class: 'prose' }, h('div', { class: 'head' }, h('h1', null, 'The HUD'),
+      h('div', { class: 'sub' }, h('span', null, 'OpenEVE on your own screen: this record for the system you are in, kept in view while you fly.'))),
+      shot('overview'),
+      sec('Two ways to have it', 'OpenEVE is a small program of its own. It sits in the tray on Windows or the menu bar on macOS, under the OpenEVE mark, and follows your pilot from system to system. What it knows it can show you in two ways, and you can change between them whenever you like from that tray or menu-bar item.'),
+      sec('By itself: one window', 'Choose “Detached panel” and the HUD is one ordinary window with everything in it: the system, its structures and customs offices, wormholes, the map. It floats above the game, and you can put it anywhere, a second monitor included. Nothing is laid over the client.',
+        shot('detached')),
+      sec('Attached to a client: panels over the game', 'Choose “Attach to” and your character’s name, and the HUD comes apart into small panels laid over that client’s window. Each panel is one thing: the system at a glance, structures, offices and skyhooks, wormholes, the chain around you, the map, Thera and Turnur, ships.',
+        'The panels belong to that window. They keep their place when you move it, go away when you minimise it, and come back with it. With one client open they attach by themselves; with several, you pick the pilot.',
+        shot('attached')),
+      sec('Arranging the panels', h('ul', { class: 'plain' },
+        h('li', null, 'Drag a panel by its top strip. It snaps to the window’s edges and to other panels.'),
+        h('li', null, 'Resize it by its edges or corner. Double-click the top strip to roll it up.'),
+        h('li', null, 'Places and sizes are remembered for each character.'),
+        h('li', null, '“Reset layout” in the tray menu puts everything back.')),
+        shot('arranging')),
+      sec('The HUD button', 'A small HUD button sits inside the attached client. It opens the menu for that client: which panels to show, what the reader looks for, which pilot to attach to. The menu closes a second after the pointer leaves it.',
+        shot('menu')),
+      sec('Your other clients', 'With several clients open, “Other clients” shows a small live picture of each one. Click a picture to bring that client forward. Right-click it to hide a pilot, line the pictures up in a column, or change their size.',
+        shot('previews')),
+      sec('It never touches the client', h('p', null, 'In both forms OpenEVE stays outside the game. It reads the log files EVE writes and a picture of the game window; it never reads the client’s memory and never sends it a key press or a click. The panels do not take the keyboard, so the game keeps your input while you drag one. ',
+        a(href.privacy(), 'What is and is not collected'), '.'),
+        'On Windows the game must run in Fixed Window or Windowed mode for panels to show over it.'),
+      INAPP ? null : h('div', { class: 'getrow' }, h('a', { class: 'btn pri big', href: href.get(), 'data-nav': true }, 'Get the program')));
+    return { node: out, title: 'The HUD · OpenEVE' };
   },
 
   async privacy() {
@@ -1113,6 +1147,7 @@ function parse() {
   if (q.has('regions')) return { page: 'regions' };
   if (q.has('changes')) return { page: 'changes' };
   if (q.has('get')) return { page: 'get' };
+  if (q.has('hud')) return { page: 'hud' };
   if (q.has('privacy')) return { page: 'privacy' };
   if (g('chain')) return { page: 'chain', chain: g('chain') };
   if (g('system')) return { page: 'system', system: g('system') };

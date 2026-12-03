@@ -242,8 +242,8 @@ way to bring your own information into the panels: it needs one small address, n
 The record is free to use. One file holds every customs office owner and every structure on record,
 made again once a day: <https://openeve.space/data/latest.json>.
 
-Please take that file instead of reading the addresses the pages use. Those are limited, and other
-websites cannot call them, so that the pages stay up for everyone on a free database.
+If you are building something with the record, that file is the place to get it: it is complete, it
+has a fixed address, and it is the part meant for other programs and websites.
 
 ## Status
 
