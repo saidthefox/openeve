@@ -18,7 +18,7 @@ them needs another.
 | Part | What it gives you |
 |---|---|
 | **Client previews** | A small live picture of each of your clients. Click one to bring that client forward. Local only. |
-| **Customs offices** | Who owns the office on each planet of the system you are in. |
+| **Offices & skyhooks** | Who owns the customs office on each planet of the system you are in, or the Orbital Skyhook that stands in its place in sovereign null. |
 | **Helper** | Hub, a small figure over the game: walks you through setting up the first time, then rolls about and says when something is worth a look (a capital on grid, somebody shooting you, a wormhole taken, a new version). Local only. |
 | **Log** | What the program noticed for your pilot: systems entered, Local chat, who shot at you, wormholes taken, timers read. Local only. |
 | **Map** | The region's gates as a schematic or in space, with last-hour jumps, kills and pilot counts. |
@@ -62,7 +62,7 @@ Shared with the public record (switch: **Share with the public record** in the H
 
 | What | Read from |
 |---|---|
-| Customs office owners; "looked, none seen" | the overview, on entering a system |
+| Customs office and skyhook owners; "looked, none seen" | the overview, on entering a system |
 | Pilots in Local, as a number | the chat window's Local tab |
 | Capital ships on grid: the hull and how many | the Overview's Type column (only with ship reading on) |
 | Signatures: id, group, and the site's name once fully scanned | the Probe Scanner window |

@@ -5,7 +5,7 @@
 //   GET  /v1/system/<name|id>  everything known about one system
 //   GET  /v1/panel/<name>?to=  one system, its chain and the Thera distances together: what the program's panels ask for
 //   GET  /v1/pilots            pilots in Local per system, reports of the last hour
-//   GET  /v1/offices?owner=    customs offices of one corporation
+//   GET  /v1/offices?owner=    customs offices and skyhooks of one corporation
 //   GET  /v1/stats             how much is on record (counted every few hours)
 //   GET  /v1/recent            the latest changes of owner and new structures
 //   GET  /v1/region/<name>     a region's systems, gates and what is known in each
@@ -17,7 +17,7 @@
 //   GET  /v1/chain/<name>      the wormhole chain around a system (open connections players went through)
 //   GET  /v1/chains            every open connection, grouped into chains
 //   GET  /v1/scanned?from=     scanned-down DED complexes and higher relic and data sites, while they last
-//   GET  /data/latest.json     the daily file: every customs office and structure on record. THE way for others to get the data
+//   GET  /data/latest.json     the daily file: every customs office, skyhook and structure on record. THE way for others to get the data
 //   GET  /v1/activity          jumps and kills of the last hour in every system (EVE's public API)
 //   GET  /v1/overview          for the front page: busiest systems, and what is on record per region (counts worked out every few hours)
 //
@@ -140,14 +140,16 @@ async function saved(env, name, age, make) {
 // value may not exceed 2 MB), so that handing it out costs a few rows however many people fetch it.
 // Pilot counts, signatures and wormhole connections are left out: they are stale within the hour.
 async function makeDump(env) {
-  const rows = (await env.DB.prepare("SELECT kind, system_id, subject, value, since, seen_at, agree FROM facts WHERE kind IN ('office','structure') ORDER BY kind, system_id, subject").all()).results;
+  const rows = (await env.DB.prepare("SELECT kind, system_id, subject, value, extra, since, seen_at, agree FROM facts WHERE kind IN ('office','structure') ORDER BY kind, system_id, subject").all()).results;
   const caps = (await env.DB.prepare("SELECT system_id, hull, most, first_at, last_at, agree FROM capitals ORDER BY first_at").all()).results.filter(r => BY_ID.has(r.system_id))
     .map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.hull, CAPITALS[r.hull] || "", r.most, r.first_at, r.last_at, r.agree]; });
   const at = iso(new Date()), of = k => rows.filter(r => r.kind === k && BY_ID.has(r.system_id))
     .map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.subject, r.value, r.since, r.seen_at, r.agree]; });
   const text = JSON.stringify({ made_at: at, made: "once a day", times: "EVE time (UTC)",
     note: "agree = how many different players' programs reported the current value. EVE Online and its data are property of CCP hf.",
-    offices: { columns: ["system", "region", "planet", "owner", "since", "seen_at", "agree"], rows: of("office") },
+    // (what: "office", or "skyhook" for an Orbital Skyhook standing in the customs office's place)
+    offices: { columns: ["system", "region", "planet", "owner", "since", "seen_at", "agree", "what"],
+      rows: rows.filter(r => r.kind === "office" && BY_ID.has(r.system_id)).map(r => { const s = BY_ID.get(r.system_id); return [s.name, s.region, r.subject, r.value, r.since, r.seen_at, r.agree, r.extra === "skyhook" ? "skyhook" : "office"]; }) },
     structures: { columns: ["system", "region", "name", "type", "first_seen", "seen_at", "agree"], rows: of("structure") },
     // every sighting of a capital ship on grid: hulls and counts only, never a pilot's or a ship's name
     capitals: { columns: ["system", "region", "hull", "group", "most", "first_seen", "last_seen", "agree"], rows: caps } });
@@ -216,7 +218,9 @@ async function clean(env, r, now) {
   const seen = iso(new Date(at));
   const value = String(r.value ?? "").trim().replace(/\s+/g, " ");
   let subject = String(r.subject ?? "").trim().replace(/\s+/g, " ");
-  if (r.kind === "office") {
+  // A planet has a customs office or, in sovereign null, an Orbital Skyhook in its place: never both.
+  // Both are the one fact about the planet (kind 'office'); extra says when it is a skyhook.
+  if (r.kind === "office" || r.kind === "skyhook") {
     const m = subject.match(/^(.+) ([IVX]+)$/);
     const n = m ? ROMAN.indexOf(m[2]) + 1 : 0;
     if (!m || m[1].toLowerCase() !== s.name.toLowerCase() || !n || (s.planets && n > s.planets)) return "not a planet of that system";
@@ -224,7 +228,7 @@ async function clean(env, r, now) {
     const exact = await realCorp(env, value);
     if (exact === undefined) return "EVE could not be asked about the owner, try again";
     if (!exact) return "no corporation of that name";
-    return { kind: "office", s, subject: `${s.name} ${m[2]}`, value: exact, seen };
+    return { kind: "office", s, subject: `${s.name} ${m[2]}`, value: exact, extra: r.kind === "skyhook" ? "skyhook" : "", seen };
   }
   if (r.kind === "structure") {
     if (!subject.toLowerCase().startsWith(s.name.toLowerCase() + " - ") || subject.length > 120) return "not a structure name of that system";
@@ -251,7 +255,7 @@ async function clean(env, r, now) {
     if (!Number.isInteger(n) || n < 0 || n > 9999) return "not a count";
     return { kind: "pilots", s, subject: "", value: String(n), seen };
   }
-  if (r.kind === "checked") {         // somebody looked at the overview: how many customs offices showed
+  if (r.kind === "checked") {         // somebody looked at the overview: how many customs offices and skyhooks showed
     const n = Number(value);
     if (!Number.isInteger(n) || n < 0 || n > 30) return "not a count";
     return { kind: "checked", s, subject: "", value: String(n), seen };
@@ -394,8 +398,9 @@ async function report(req, env, ctx) {
         // agree counts different reporters, so one program repeating itself proves nothing more
         const before = !KEPT.includes(r.kind) ? old.last_reporter === reporter : await env.DB.prepare("SELECT 1 FROM reports WHERE kind=? AND system_id=? AND subject=? AND value=? AND reporter=? AND seen_at>=(SELECT since FROM facts WHERE kind=? AND system_id=? AND subject=?) LIMIT 1")
           .bind(r.kind, r.s.id, r.subject, old.value, reporter, r.kind, r.s.id, r.subject).first();
-        ops.push(env.DB.prepare("UPDATE facts SET seen_at=?1, last_reporter=?2, agree=agree+?3, value=CASE WHEN ?4!='' AND value='' THEN ?4 ELSE value END WHERE kind=?5 AND system_id=?6 AND subject=?7")
-          .bind(r.seen, reporter, before ? 0 : 1, r.value, r.kind, r.s.id, r.subject));
+        // (the same owner with a skyhook where the office was, or the other way round: extra follows the newest look)
+        ops.push(env.DB.prepare("UPDATE facts SET seen_at=?1, last_reporter=?2, agree=agree+?3, value=CASE WHEN ?4!='' AND value='' THEN ?4 ELSE value END, extra=CASE WHEN kind='office' THEN ?8 ELSE extra END WHERE kind=?5 AND system_id=?6 AND subject=?7")
+          .bind(r.seen, reporter, before ? 0 : 1, r.value, r.kind, r.s.id, r.subject, r.extra || ""));
       } else if (KEPT.includes(r.kind) && old.agree >= CONFIRMED && await vote(env, r.kind, r.s.id, r.subject, r.value, reporter, r.seen) < CONFIRMED) {
         // Two programs agree on what is on record; one program saying otherwise is a claim, shown
         // beside it, until a second program says the same.
@@ -405,12 +410,12 @@ async function report(req, env, ctx) {
       } else {
         if (KEPT.includes(r.kind)) await unvote(env, r.kind, r.s.id, r.subject);
         // (overturned by two programs' word, the new value starts out confirmed by those two)
-        ops.push(env.DB.prepare("UPDATE facts SET value=?, since=?, seen_at=?, agree=?, last_reporter=? WHERE kind=? AND system_id=? AND subject=?")
-          .bind(r.value, r.seen, r.seen, KEPT.includes(r.kind) && old.agree >= CONFIRMED ? CONFIRMED : 1, reporter, r.kind, r.s.id, r.subject));
+        ops.push(env.DB.prepare("UPDATE facts SET value=?, since=?, seen_at=?, agree=?, last_reporter=?, extra=CASE WHEN kind='office' THEN ? ELSE extra END WHERE kind=? AND system_id=? AND subject=?")
+          .bind(r.value, r.seen, r.seen, KEPT.includes(r.kind) && old.agree >= CONFIRMED ? CONFIRMED : 1, reporter, r.extra || "", r.kind, r.s.id, r.subject));
       }
     }
     await env.DB.batch(ops);
-    taken.push({ kind: r.kind, subject: r.subject, value: r.value, changed: !!old && old.value !== r.value && r.seen >= old.seen_at && !["pilots", "checked"].includes(r.kind) ? old.value : undefined });
+    taken.push({ kind: r.extra === "skyhook" && r.kind === "office" ? "skyhook" : r.kind, subject: r.subject, value: r.value, changed: !!old && old.value !== r.value && r.seen >= old.seen_at && !["pilots", "checked"].includes(r.kind) ? old.value : undefined });
   }
   return json({ taken: taken.length, refused, changes: taken.filter(t => t.changed !== undefined) });
 }
@@ -563,7 +568,7 @@ async function oneSystem(env, key, ctx) {
     gates: neighbours(s.id).map(id => ({ name: BY_ID.get(id).name, security: BY_ID.get(id).security, sec: BY_ID.get(id).sec, region: BY_ID.get(id).region })),
     pilots: p ? { count: Number(p.value), seen_at: p.seen_at, fresh } : null,
     offices: rows.filter(r => r.kind === "office").sort((a, b) => order(a) - order(b))
-      .map(r => ({ planet: r.subject, owner: r.value, since: r.since, seen_at: r.seen_at, agree: r.agree,
+      .map(r => ({ planet: r.subject, owner: r.value, skyhook: r.extra === "skyhook", since: r.since, seen_at: r.seen_at, agree: r.agree,
         claimed: (claims.find(c => c.subject === r.subject && c.value !== r.value) || {}).value || null })),
     capitals: (await capitalsNow(env, [s.id])).map(({ system_id, ...c }) => c),
     structures: rows.filter(r => r.kind === "structure")
@@ -628,13 +633,14 @@ async function answer(url, path, env, ctx) {
       if (path === "/v1/offices") {
         const owner = (url.searchParams.get("owner") || "").trim();
         if (!owner) return json({ error: "owner= is needed" }, 400);
-        const rows = (await env.DB.prepare("SELECT system_id, subject, value, since, seen_at, agree FROM facts WHERE kind='office' AND value=? COLLATE NOCASE ORDER BY subject LIMIT 2000")
+        const rows = (await env.DB.prepare("SELECT system_id, subject, value, extra, since, seen_at, agree FROM facts WHERE kind='office' AND value=? COLLATE NOCASE ORDER BY subject LIMIT 2000")
           .bind(owner).all()).results;      // (index facts_owner: without it this read every office)
-        return json({ owner, offices: rows.map(r => ({ planet: r.subject, system: BY_ID.get(r.system_id).name, region: BY_ID.get(r.system_id).region, since: r.since, seen_at: r.seen_at, agree: r.agree })) }, 200, 60);
+        return json({ owner, offices: rows.map(r => ({ planet: r.subject, system: BY_ID.get(r.system_id).name, region: BY_ID.get(r.system_id).region, skyhook: r.extra === "skyhook", since: r.since, seen_at: r.seen_at, agree: r.agree })) }, 200, 60);
       }
       if (path === "/v1/recent") {
-        const rows = (await env.DB.prepare("SELECT kind, system_id, subject, value, since, agree FROM facts WHERE kind IN ('office','structure') ORDER BY since DESC LIMIT 60").all()).results;
-        return json({ recent: rows.map(r => ({ kind: r.kind, system: BY_ID.get(r.system_id).name, region: BY_ID.get(r.system_id).region, subject: r.subject, value: r.value, since: r.since, agree: r.agree })) }, 200, 30);
+        const rows = (await env.DB.prepare("SELECT kind, system_id, subject, value, extra, since, agree FROM facts WHERE kind IN ('office','structure') ORDER BY since DESC LIMIT 60").all()).results;
+        return json({ recent: rows.map(r => ({ kind: r.kind, system: BY_ID.get(r.system_id).name, region: BY_ID.get(r.system_id).region, subject: r.subject, value: r.value,
+          ...(r.kind === "office" ? { skyhook: r.extra === "skyhook" } : {}), since: r.since, agree: r.agree })) }, 200, 30);
       }
       if (path === "/v1/regions") {
         return json({ regions: [...REGIONS.values()].map(r => ({ name: r.name, systems: r.systems.length, space: r.systems[0].sec === "wh" ? "wormhole" : "known" })).sort((a, b) => a.name.localeCompare(b.name)) }, 200, 86400);
@@ -666,7 +672,7 @@ async function answer(url, path, env, ctx) {
         const facts = {};
         for (let i = 0; i < ids.length; i += 90) {            // D1 allows about a hundred values in one question
           const part = ids.slice(i, i + 90);
-          const rows = (await env.DB.prepare(`SELECT system_id, kind, COUNT(*) n, MAX(seen_at) latest, MAX(CASE WHEN kind='pilots' THEN value END) pilots FROM facts WHERE system_id IN (${part.map(() => "?").join(",")}) GROUP BY system_id, kind`).bind(...part).all()).results;
+          const rows = (await env.DB.prepare(`SELECT system_id, kind, COUNT(*) n, MAX(seen_at) latest, MAX(CASE WHEN kind='pilots' THEN value END) pilots, SUM(kind='office' AND extra='skyhook') skyhooks FROM facts WHERE system_id IN (${part.map(() => "?").join(",")}) GROUP BY system_id, kind`).bind(...part).all()).results;
           for (const r of rows) (facts[r.system_id] ||= {})[r.kind] = r;
         }
         // which kinds of structure each system has on record ({Astrahus: 2, Athanor: 1}): the map can show a kind.
@@ -694,7 +700,7 @@ async function answer(url, path, env, ctx) {
         return json({ region: reg.name, eve_at: api.at, freeports: listed, gates, out, systems: reg.systems.map(s => {
           const f = facts[s.id] || {};
           return { id: s.id, name: s.name, x: s.x, y: s.y, security: s.security, sec: s.sec, constellation: s.constellation, planets: s.planets,
-            offices: f.office ? f.office.n : 0, structures: f.structure ? f.structure.n : 0, types: types[s.id] || {}, capitals: caps[s.id] || {},
+            offices: f.office ? f.office.n : 0, skyhooks: f.office ? f.office.skyhooks : 0, structures: f.structure ? f.structure.n : 0, types: types[s.id] || {}, capitals: caps[s.id] || {},
             ...(listed ? { free: free[s.id] || {}, shut: shut[s.id] || {} } : {}),
             pilots: f.pilots && f.pilots.latest > fresh ? Number(f.pilots.pilots) : null,
             jumps: about(api, s.id).jumps, ship_kills: about(api, s.id).ship_kills, pod_kills: about(api, s.id).pod_kills,

@@ -1,5 +1,5 @@
 """Sharing with the public record (OpenEVE): what this program reads in space that is the same for
-everybody (who owns a customs office, which structures are in a system, how many pilots are in
+everybody (who owns a customs office or skyhook, which structures are in a system, how many pilots are in
 Local, which wormholes join which systems, which signatures are in a system, which capital hulls
 are on grid) is sent to a public server, where everyone's reports make one picture.
 
@@ -50,13 +50,14 @@ def _now():
 def from_read(system, res):
     """Reports from one read of a system (reader.once.read_once's answer): offices and structures."""
     at = _now()
-    out = [{"kind": "office", "system": system, "subject": e["planet"], "value": e["corp"], "at": at}
-           for e in res.get("entries") or []]
+    # A planet has a customs office or, in sovereign null, an Orbital Skyhook: one or the other.
+    out = [{"kind": "skyhook" if e.get("what") == "skyhook" else "office", "system": system, "subject": e["planet"],
+            "value": e["corp"], "at": at} for e in res.get("entries") or []]
     # Only structures whose type was read too: without it, the star or a line of the route panel can
     # pass for a structure name.
     out += [{"kind": "structure", "system": system, "subject": s["name"], "value": s["type"], "at": at}
             for s in res.get("structures") or [] if s.get("type")]
-    # "Somebody looked": how many offices showed. Zero counts only when the overview was plainly up
+    # "Somebody looked": how many offices and skyhooks showed. Zero counts only when the overview was plainly up
     # (the system's star was in the list), so a docked pilot or a closed overview never says "none".
     if out or res.get("overview_seen"):
         out.append({"kind": "checked", "system": system, "subject": "", "value": len(res.get("entries") or []), "at": at})

@@ -19,6 +19,7 @@ NAME = "windows"
 EVE_EXE = "exefile.exe"
 MAX_SIDE = 2400              # the Windows reader refuses pictures over 2600 px a side; stay under it
 OVERLAP = 120                # px shared by neighbouring tiles, so no word is cut in two
+ROW_TEXT = 54                # px: an overview row this tall is read surely; smaller ones are read again enlarged
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
