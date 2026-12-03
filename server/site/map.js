@@ -188,8 +188,8 @@ export function regionMap(data, opts = {}) {
       if (sy.sov) bits.push(sy.sov);
       if (sy.pilots != null) bits.push(`${sy.pilots} pilots in Local`);
       if (sy.jumps != null) bits.push(`last hour: ${sy.jumps} jumps, ${sy.ship_kills || 0} ship kills, ${sy.npc_kills || 0} NPC kills`);
-      if (sy.offices) bits.push(`${sy.offices} customs offices on record`);
-      else if (sy.checked) bits.push('looked at, no customs offices seen');
+      if (sy.offices) bits.push(`${sy.skyhooks ? (sy.offices > sy.skyhooks ? `${sy.offices - sy.skyhooks} customs offices and ` : '') + `${sy.skyhooks} skyhooks` : `${sy.offices} customs offices`} on record`);
+      else if (sy.checked) bits.push('looked at, no customs offices or skyhooks seen');
       if (sy.structures) bits.push(`structures on record: ${typesText(sy)}`);
       if (sy.capitals && Object.keys(sy.capitals).length) bits.push(`CAPITAL ON GRID (last 15 min): ${Object.entries(sy.capitals).map(([t, n]) => (n > 1 ? `${n} ${t}` : t)).join(', ')}`);
       if (sy.free && Object.keys(sy.free).length) bits.push(`freeports: ${typesText({ types: sy.free })}`);

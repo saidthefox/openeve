@@ -66,6 +66,14 @@ def test_a_look_that_found_nothing_counts_only_when_the_overview_was_up():
     assert ("checked", 2) in [(r["kind"], r["value"]) for r in got]
 
 
+def test_a_skyhook_is_shared_as_one():
+    got = share.from_read("UDVW-O", {"entries": [{"planet": "UDVW-O VI", "corp": "Roid-rage", "what": "skyhook"},
+                                                 {"planet": "UDVW-O I", "corp": "Roid-rage", "what": "office"}],
+                                     "structures": [], "overview_seen": True})
+    assert [(r["kind"], r["subject"], r["value"]) for r in got] == [
+        ("skyhook", "UDVW-O VI", "Roid-rage"), ("office", "UDVW-O I", "Roid-rage"), ("checked", "", 2)]
+
+
 def test_everyday_combat_anomalies_are_not_shared():
     share._ded.update(names={"angels red light district"}, asked=0.0)
     rows = [{"id": "AAA-111", "group": "Combat Site", "name": "Guristas Hideaway"},

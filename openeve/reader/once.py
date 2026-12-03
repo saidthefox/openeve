@@ -1,5 +1,6 @@
 """One read of the customs-office list (and the structures) of a known system, off a picture of the
-client. The recorder runs this each time a character enters a system.
+client. The recorder runs this each time a character enters a system. A planet in sovereign null has
+an Orbital Skyhook in its customs office's place; it is read the same way and marked as one.
 
 Nobody is watching, so it is careful: it uploads only what it actually read, marks the pass complete
 only when every planet was read, and never records a system as empty."""
@@ -21,7 +22,7 @@ from . import hub, parse
 
 
 STAR = re.compile(r"(?:^|\t|\d\s*(?:AU|km|m)\s+)([A-Za-z0-9][\w' -]{1,30}?)\s*[-\u2013\u2014]\s*Sta[rn]\b")
-_TYPE_TAIL = re.compile(r"\s*[CG]ustoms?\s*Off\w*\.?\s*$", re.I)
+_TYPE_TAIL = re.compile(r"\s*(?:[CG]ustoms?\s*Off\w*|Orb\w*\s*Sk\w*)\.?\s*$", re.I)
 
 
 def _trusted(e, corps):
@@ -97,6 +98,7 @@ def read_once(system_name, character=None, attempts=3, client="openeve"):
     corps = hub.corp_names() if want_offices else []
     shown, sshown = [], []
     votes, raws, boxes, img, via = {}, {}, [], None, ""     # planet -> Counter of owners read, one vote per capture
+    whats = {}                                              # planet -> Counter of "office" / "skyhook", one vote per capture
     seen = Counter()                                        # structure name -> captures it was read in
     stars = 0                                               # captures in which the system's star was listed
     kinds = {}
@@ -130,13 +132,14 @@ def read_once(system_name, character=None, attempts=3, client="openeve"):
         for e in parse.parse([t for t, _ in lines], systems, corps, expected=s):
             corp = _trusted(e, corps)
             votes.setdefault(e["planet"], Counter())[corp] += 1
+            whats.setdefault(e["planet"], Counter())[e["what"]] += 1
             if corp:
                 raws.setdefault((e["planet"], corp), e["raw"])
-        boxes = [b for t, b in lines if parse.CUSTOMS.search(t)] or boxes
-        rows = []                # each overview row read as an office, for the HUD's highlight boxes
+        boxes = [b for t, b in lines if parse.what_of(t)] or boxes
+        rows = []                # each overview row read as an office or a skyhook, for the HUD's highlight boxes
         for t, _, segs in full:
             for seg, box in zip(t.split("\t"), segs):
-                got = parse.parse([seg], systems, corps, expected=s) if parse.CUSTOMS.search(seg) else []
+                got = parse.parse([seg], systems, corps, expected=s) if parse.what_of(seg) else []
                 if got:
                     rows.append((got[0]["planet"], list(box)))
         shown = rows or shown
@@ -152,29 +155,36 @@ def read_once(system_name, character=None, attempts=3, client="openeve"):
                 corp = _real_corp(corp[len(NEW):])
                 if not corp:
                     continue
-            reads[planet] = {"planet": planet, "corp": corp, "raw": raws[(planet, first)]}
+            # which of the two it is: the words differ too much to be mistaken, so the captures' majority
+            reads[planet] = {"planet": planet, "corp": corp, "raw": raws[(planet, first)],
+                             "what": whats[planet].most_common(1)[0][0]}
     unsure = sorted(p for p in votes if p not in reads)
+    skyhooks = sum(e["what"] == "skyhook" for e in reads.values())
     try:
         with open(paths.BOXES_OFFICES, "w", encoding="utf-8") as f:
             json.dump({"at": time.time(), "character": character or "", "boxes": [
-                {"label": f"{p.rsplit(' ', 1)[-1]} {reads[p]['corp']}" if p in reads else f"{p.rsplit(' ', 1)[-1]}: not sure",
+                {"label": f"{p.rsplit(' ', 1)[-1]} {'skyhook: ' if reads[p]['what'] == 'skyhook' else ''}{reads[p]['corp']}"
+                 if p in reads else f"{p.rsplit(' ', 1)[-1]}: not sure",
                  "state": "ok" if p in reads else "unsure", "r": r} for p, r in shown] + [
                 {"label": "structure" + (f": {kinds[n]}" if kinds.get(n) else "") if seen[n] >= 2 else "structure: not sure",
                  "state": "ok" if seen[n] >= 2 else "unsure", "r": r} for n, r in sshown]}, f)
     except OSError:
         pass
-    extra = {"structures": structures, "via": via, "overview_seen": stars >= 2,
-             "entries": [{"planet": e["planet"], "corp": e["corp"]} for e in reads.values()]}
+    extra = {"structures": structures, "via": via, "overview_seen": stars >= 2, "skyhooks": skyhooks,
+             "entries": [{"planet": e["planet"], "corp": e["corp"], "what": e["what"]} for e in reads.values()]}
     if not reads:       # docked, another overview tab, or no offices: says nothing about the system
         return {"ok": True, "system": name, "expected": s["planets"] if s else 0, "read": 0, "unsure": unsure, **extra}
     if cfg["save_captures"] and boxes and img is not None:
         d = os.path.join(paths.CAPTURE_DIR, datetime.now().strftime("%Y-%m-%d"))
         os.makedirs(d, exist_ok=True)
         vision.crop_to(img, boxes).save(os.path.join(d, f"{datetime.now():%H%M%S} {s['name']}.png"))
+    # A private server's survey knows customs offices only, so skyhooks are not sent to it: they go
+    # to the public record (share.from_read) and show in the panels.
+    offices = [e for e in reads.values() if e["what"] == "office"]
     body = {"system_id": s["id"], "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "character": character, "complete": len(reads) >= s["planets"], "client": client,
-            "entries": [{"planet": e["planet"], "corp": e["corp"], "raw": e["raw"]} for e in reads.values()]}
-    if not cfg["survey_token"]:      # reads are shown and reported, not uploaded
+            "entries": [{"planet": e["planet"], "corp": e["corp"], "raw": e["raw"]} for e in offices]}
+    if not cfg["survey_token"] or not offices:      # reads are shown and reported, not uploaded
         return {"ok": True, "system": name, "expected": s["planets"], "read": len(reads), "unsure": unsure,
                 "not_uploaded": True, **extra}
     try:
@@ -183,4 +193,6 @@ def read_once(system_name, character=None, attempts=3, client="openeve"):
         hub.queue_pending(body)
         return {"ok": False, "reason": f"hub unreachable, visit saved for later ({e})", "system": name,
                 "read": len(reads), "expected": s["planets"], "structures": structures}
+    if skyhooks:                     # the server counted the offices it was sent; the skyhooks were read too
+        res = {**res, "read": len(reads), "expected": s["planets"]}
     return {"ok": True, **res, "unsure": unsure, **extra}
