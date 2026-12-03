@@ -156,8 +156,9 @@ def log_text(e):
     if kind == "survey":
         if e.get("note"):
             return ""
-        n, want = e.get("read", 0), e.get("expected")
-        return f"read {n}{' of ' + str(want) if want else ''} customs offices in {e.get('system')}"
+        n, want, hooks = e.get("read", 0), e.get("expected"), e.get("skyhooks", 0)
+        what = "skyhooks" if hooks and hooks >= n else "customs offices and skyhooks" if hooks else "customs offices"
+        return f"read {n}{' of ' + str(want) if want else ''} {what} in {e.get('system')}"
     if kind == "paste":
         return f"copied list read ({len((e.get('text') or '').splitlines())} lines)"
     return ""
@@ -387,6 +388,7 @@ class Recorder:
             else:
                 self.survey_note = None
             log(f"screen read of {system} for {char}: {res.get('read', 0)}/{res.get('expected', '?')} offices"
+                + (f" ({res['skyhooks']} of them skyhooks)" if res.get("skyhooks") else "")
                 + (f", {len(res['structures'])} structures" if res.get("structures") else "")
                 + (f" [{res['via']}]" if res.get("via") else "")
                 + (f", changes: {res['changes']}" if res.get("changes") else ""))
@@ -403,7 +405,7 @@ class Recorder:
             if shared:
                 log(f"shared {shared} sightings of {system} with the public record")
             self.put({"at": now_iso(), "kind": "survey", "character": char, "system": system,
-                                 "read": res.get("read", 0), "expected": res.get("expected"),
+                                 "read": res.get("read", 0), "expected": res.get("expected"), "skyhooks": res.get("skyhooks", 0),
                                  "missing": res.get("missing") or [], "changes": res.get("changes") or [],
                                  "note": note or "", "structures": res.get("structures") or []})
             return

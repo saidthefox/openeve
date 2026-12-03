@@ -22,6 +22,7 @@ one, reading the text in a picture, and the clipboard. One module per system, sa
   reset_capture()             -> macOS: forget a switch left over from an older build, and ask afresh
   eve_logs_dir()              -> EVE's logs folder
   NAME                        -> "mac" | "windows" | "none"
+  ROW_TEXT                    -> Windows only: the row height in px its reader reads surely (reader/once.py)
 
 Bounds are screen points on macOS and physical pixels on Windows."""
 import sys

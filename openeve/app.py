@@ -54,7 +54,7 @@ WIN = sys.platform == "win32"
 # key, title on the strip, size the first time it is shown
 PARTS = [
     ("system", "SYSTEM", (340, 96)),
-    ("offices", "CUSTOMS OFFICES", (340, 150)),
+    ("offices", "OFFICES & SKYHOOKS", (340, 150)),
     ("pilots", "PILOTS", (340, 300)),
     ("log", "LOG", (340, 190)),
     ("thera", "THERA", (340, 170)),
@@ -85,11 +85,11 @@ THUMB_FPS = 5           # pictures a second on macOS; Windows draws its own live
 MENU_SLACK = 8          # pixels round the menu and the button that still count as on it (the gap between them is 3)
 
 # What the options menu lists. "show" = a panel or the highlight boxes; "look" = something the reader does.
-SHOW = [("system", "System"), ("offices", "Customs offices"), ("pilots", "Pilots"), ("log", "Log"),
+SHOW = [("system", "System"), ("offices", "Customs offices and skyhooks"), ("pilots", "Pilots"), ("log", "Log"),
         ("thera", "Thera"), ("wormhole", "Wormhole"), ("map", "Map"), ("chain", "Wormhole chain"), ("ships", "Ships"), ("boxes", "Highlight boxes"),
         ("clients", "Other clients"), ("buddy", "Helper")]
 OFF_AT_FIRST = ("map", "chain", "ships", "clients")     # shown only once switched on: large, or not for everyone
-LOOK = [("offices", "Customs offices"), ("citadels", "Citadels in the overview"),
+LOOK = [("offices", "Customs offices and skyhooks"), ("citadels", "Citadels in the overview"),
         ("timers", "Reinforcement timers"), ("route", "Destination"), ("pilots", "Pilots in Local (a count)"),
         ("wormholes", "Wormholes I go through"), ("ships", "Ships in the overview and scanner"),
         ("share", "Share with the public record")]

@@ -647,9 +647,9 @@ def main(where, emit, stop):
             if not ends or not 0 < ends - started < 8 * 86400:
                 continue
             planet = planet_of(text, s["name"], s["planets"]) if s and s["planets"] else None
-            if planet:
-                name, kind = f"{planet} POCO", "poco"
-            elif re.search(r"customs\s*office", text, re.I):
+            if planet:                        # (a skyhook stands where the planet's office would, and has timers too)
+                name, kind = f"{planet} {'Skyhook' if re.search(r'sk[yu]hook', text, re.I) else 'POCO'}", "poco"
+            elif re.search(r"customs\s*office|orbital\s*sk[yu]hook", text, re.I):
                 continue                      # an office whose planet did not read: not worth a guess
             else:                             # an Upwell structure: always named "<System> - <its name>"
                 name, kind = upwell_of(text, system)

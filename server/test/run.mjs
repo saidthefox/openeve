@@ -259,5 +259,29 @@ assert.deepEqual(s.capitals.map(c => [c.hull, c.group, c.count, c.most, c.agree]
 assert.deepEqual((await get("/v1/capitals")).capitals.map(c => [c.system, c.hull, c.count]), [["Amamake", "Nyx", 3]]);
 assert.deepEqual((await get("/v1/region/Heimatar")).systems.find(x => x.name === "Amamake").capitals, { Nyx: 3 });
 assert.match((await get("/v1/version")).version, /^\d+\.\d+\.\d+$/);
+
+// skyhooks: a planet in sovereign null has an Orbital Skyhook where its customs office would be, one or the other
+r = await post(A, [{ kind: "skyhook", system: "UDVW-O", subject: "UDVW-O VI", value: "interbus", at: now() },
+  { kind: "office", system: "UDVW-O", subject: "UDVW-O I", value: "InterBus", at: now() },
+  { kind: "skyhook", system: "UDVW-O", subject: "UDVW-O IX", value: "InterBus", at: now() },          // no such planet
+  { kind: "checked", system: "UDVW-O", subject: "", value: 2, at: now() }]);
+assert.equal(r.taken, 3, JSON.stringify(r)); assert.equal(r.refused.length, 1);
+s = await get("/v1/system/UDVW-O");
+assert.deepEqual(s.offices.map(o => [o.planet, o.owner, o.skyhook]), [["UDVW-O I", "InterBus", false], ["UDVW-O VI", "InterBus", true]]);
+assert.equal(s.checked.offices_seen, 2);
+assert.equal((await get("/v1/system/Keba")).offices[0].skyhook, false, "a customs office says so");
+// the owner puts a skyhook where its office was: the same fact about the planet, now a skyhook, its owner unchanged
+r = await post(B, [{ kind: "skyhook", system: "UDVW-O", subject: "UDVW-O I", value: "InterBus", at: now() }]);
+s = await get("/v1/system/UDVW-O");
+assert.deepEqual(s.offices.map(o => [o.planet, o.skyhook, o.agree]), [["UDVW-O I", true, 2], ["UDVW-O VI", true, 1]]);
+// a skyhook changes hands as an office does, and stays a skyhook
+r = await post(B, [{ kind: "skyhook", system: "UDVW-O", subject: "UDVW-O VI", value: "Ngai Tahu", at: now() }]);
+assert.equal(r.changes.length, 1, JSON.stringify(r));
+s = await get("/v1/system/UDVW-O");
+assert.deepEqual(s.offices.map(o => [o.planet, o.owner, o.skyhook]), [["UDVW-O I", "InterBus", true], ["UDVW-O VI", "Ngai Tahu", true]]);
+assert.deepEqual((await get("/v1/offices?owner=ngai tahu")).offices.filter(o => o.system === "UDVW-O").map(o => [o.planet, o.skyhook]), [["UDVW-O VI", true]]);
+const udvw = (await get("/v1/region/The Kalevala Expanse")).systems.find(x => x.name === "UDVW-O");
+assert.deepEqual([udvw.offices, udvw.skyhooks], [2, 2], JSON.stringify(udvw));
+assert.ok((await get("/v1/recent")).recent.some(x => x.kind === "office" && x.subject === "UDVW-O VI" && x.skyhook === true));
 console.log("all server checks passed");
 stop(); process.exit(0);

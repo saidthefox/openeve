@@ -200,16 +200,23 @@ function gateChips(gates) {
   if (!gates || !gates.length) return null;
   return h('div', { class: 'chips' }, gates.map(g => h('span', { class: 'chip' }, sysLink(g.name), secEl(g.security, null))));
 }
+// what a system's list is called: by what stands at its planets
+function officesTitle(rows) {
+  const hooks = (rows || []).filter(r => r.skyhook).length;
+  return !hooks ? 'Customs offices' : hooks === rows.length ? 'Skyhooks' : 'Customs offices and skyhooks';
+}
 function officesTable(d, compact) {
   const rows = d.offices || [];
   if (!rows.length) {
     const c = d.checked;
-    if (c && c.offices_seen === 0) return h('p', { class: 'empty' }, 'Looked at ', timeEl(c.seen_at), ': no customs offices showed on the overview.', c.agree > 1 ? ` \u00b7 ${c.agree} agree` : null);
-    return empty('No customs offices on record for this system yet.');
+    if (c && c.offices_seen === 0) return h('p', { class: 'empty' }, 'Looked at ', timeEl(c.seen_at), ': no customs offices or skyhooks showed on the overview.', c.agree > 1 ? ` \u00b7 ${c.agree} agree` : null);
+    return empty('No customs offices or skyhooks on record for this system yet.');
   }
   const name = d.system && d.system.name;
+  // a planet in sovereign null has an Orbital Skyhook in its customs office's place: marked where there is one
+  const hook = r => (r.skyhook ? h('span', { class: 'small dim', title: 'An Orbital Skyhook stands at this planet in the customs office\u2019s place' }, compact ? ' hook' : ' skyhook') : null);
   const cols = [
-    { label: 'Planet', val: r => r.planet, cell: r => (compact ? shortPlanet(r.planet, name) : r.planet) },
+    { label: 'Planet', val: r => r.planet, cell: r => [compact ? shortPlanet(r.planet, name) : r.planet, hook(r)] },
     { label: 'Owner', val: r => r.owner, wrap: true, cell: r => [ownLink(r.owner), r.claimed ? h('div', { class: 'small claim', title: 'One program reports this owner. A second must agree before it replaces the one on record.' }, 'claimed: ', ownLink(String(r.claimed))) : null] },
     { label: 'Since', val: r => r.since, cell: r => timeEl(r.since), title: 'When this owner was first reported' },
   ];
@@ -530,14 +537,14 @@ const pages = {
     else {
       const groups = new Map();
       for (const r of rc) {
-        const k = r.system + '|' + r.kind;
+        const k = r.system + '|' + r.kind + (r.skyhook ? '|skyhook' : '');
         if (!groups.has(k)) groups.set(k, { ...r, n: 0, values: [] });
         const g = groups.get(k);
         g.n++;
         if (r.value && !g.values.includes(r.value)) g.values.push(r.value);
       }
       for (const g of [...groups.values()].slice(0, 6)) {
-        const what = g.kind === 'office' ? (g.n === 1 ? 'customs office' : 'customs offices') : g.kind === 'structure' ? (g.n === 1 ? 'structure' : 'structures') : String(g.kind);
+        const what = g.kind === 'office' ? (g.skyhook ? (g.n === 1 ? 'skyhook' : 'skyhooks') : g.n === 1 ? 'customs office' : 'customs offices') : g.kind === 'structure' ? (g.n === 1 ? 'structure' : 'structures') : String(g.kind);
         const vals = g.values.slice(0, 2).map((v, i) => [i ? ', ' : '', g.kind === 'office' ? ownLink(v) : v]);
         chg.append(h('div', { class: 'chg' }, h('div', null, sysLink(g.system), g.region ? [h('span', { class: 'dim' }, ' · '), g.region] : null,
           h('small', null, `${g.n} ${what}`, vals.length ? [g.kind === 'office' ? ' → ' : ': ', vals, g.values.length > 2 ? ` and ${g.values.length - 2} more` : ''] : null)), timeEl(g.since)));
@@ -574,12 +581,12 @@ const pages = {
   async changes() {
     const d = await api('/recent');
     const rc = d.recent || [];
-    const out = h('div', null, h('div', { class: 'head' }, h('h1', null, 'Latest changes'), h('div', { class: 'sub' }, h('span', null, 'Structures and customs offices, newest first.'))));
+    const out = h('div', null, h('div', { class: 'head' }, h('h1', null, 'Latest changes'), h('div', { class: 'sub' }, h('span', null, 'Structures, customs offices and skyhooks, newest first.'))));
     out.append(!rc.length ? empty('No changes on record yet.') : section(null, table('recent', [
       { label: 'System', val: r => r.system, cell: r => sysLink(r.system) },
       { label: 'When', val: r => r.since, cell: r => timeEl(r.since) },
       { label: 'Region', val: r => r.region, cell: r => (r.region ? regLink(r.region) : null) },
-      { label: 'What', val: r => r.kind, cell: r => (r.kind === 'office' ? 'Customs office' : r.kind === 'structure' ? 'Structure' : String(r.kind)) },
+      { label: 'What', val: r => (r.skyhook ? 'skyhook' : r.kind), cell: r => (r.kind === 'office' ? (r.skyhook ? 'Skyhook' : 'Customs office') : r.kind === 'structure' ? 'Structure' : String(r.kind)) },
       { label: 'Subject', val: r => r.subject, wrap: true, cell: r => String(r.subject ?? '') },
       { label: 'Owner / type', val: r => r.value || null, wrap: true, cell: r => (r.kind === 'office' && r.value ? ownLink(r.value) : r.value || null) },
       { label: 'Reports', num: true, val: r => r.agree, cell: r => agreeEl(r.agree) },
@@ -620,9 +627,9 @@ const pages = {
     if ((d.capitals || []).length) out.append(section(`Capitals on grid \u00b7 ${d.capitals.reduce((n, c) => n + c.count, 0)}`, h('p', { class: 'note' }, CAPS_NOTE + '.'), capitalsTable(d.capitals)));
     const missing = [];
     const hasOff = (d.offices || []).length || (d.checked && d.checked.offices_seen === 0), hasStr = structRows(d).length;
-    const offSec = hasOff ? section(`Customs offices${d.offices && d.offices.length ? ' · ' + d.offices.length : ''}`, officesTable(d)) : null;
+    const offSec = hasOff ? section(`${officesTitle(d.offices)}${d.offices && d.offices.length ? ' · ' + d.offices.length : ''}`, officesTable(d)) : null;
     const strSec = hasStr ? section(`Structures · ${structRows(d).length}`, structuresTable(d)) : null;
-    if (!hasOff) missing.push('customs offices');
+    if (!hasOff) missing.push('customs offices or skyhooks');
     if (!hasStr) missing.push('structures');
     if (offSec && strSec) out.append(h('div', { class: 'grid2' }, offSec, strSec));
     else if (offSec || strSec) out.append(offSec || strSec);
@@ -754,7 +761,7 @@ const pages = {
       { label: 'Sec', num: true, val: s => (typeof s.security === 'number' ? s.security : null), cell: s => secEl(s.security, s.sec) },
       { label: 'Constellation', val: s => s.constellation, cell: s => s.constellation || null },
       { label: 'Planets', num: true, val: s => s.planets, cell: s => (s.planets != null ? String(s.planets) : null) },
-      { label: 'Offices', num: true, val: s => s.offices || 0, cell: s => (s.offices ? String(s.offices) : s.checked ? h('span', { class: 'dim', title: 'Looked at; no customs offices showed on the overview' }, 'none seen') : '\u2013') },
+      { label: 'Offices', num: true, val: s => s.offices || 0, cell: s => (s.offices ? h('span', s.skyhooks ? { title: `${s.skyhooks} of them skyhooks` } : null, String(s.offices)) : s.checked ? h('span', { class: 'dim', title: 'Looked at; no customs offices or skyhooks showed on the overview' }, 'none seen') : '\u2013') },
       { label: 'Structures', num: true, val: s => s.structures || 0, cell: s => (s.structures ? h('span', { title: typesText(s) }, String(s.structures)) : null) },
       ...(sys.some(sy => some(sy.capitals)) ? [{ label: 'Capitals', val: s => capsText(s.capitals) || null, cell: s => (some(s.capitals) ? h('span', { class: 'danger' }, capsText(s.capitals)) : null), title: CAPS_NOTE }] : []),
       { label: 'Pilots', num: true, val: s => s.pilots, cell: s => (s.pilots != null ? String(s.pilots) : null), title: 'Pilots in Local, if counted within the last hour' },
@@ -772,10 +779,10 @@ const pages = {
     const d = await api('/offices?owner=' + enc(r.owner));
     const rows = d.offices || [];
     const out = h('div');
-    const nsys = new Set(rows.map(o => o.system)).size;
+    const nsys = new Set(rows.map(o => o.system)).size, hooks = rows.filter(o => o.skyhook).length;
     out.append(h('div', { class: 'head' }, h('h1', null, d.owner || r.owner), h('div', { class: 'sub' },
-      h('span', null, 'Corporation'), h('span', null, `${rows.length} customs offices on record`), rows.length ? h('span', null, `${nsys} ${nsys === 1 ? 'system' : 'systems'}`) : null)));
-    if (!rows.length) out.append(empty('No customs offices on record for this corporation.'));
+      h('span', null, 'Corporation'), h('span', null, `${rows.length - hooks} customs offices${hooks ? ` and ${hooks} ${hooks === 1 ? 'skyhook' : 'skyhooks'}` : ''} on record`), rows.length ? h('span', null, `${nsys} ${nsys === 1 ? 'system' : 'systems'}`) : null)));
+    if (!rows.length) out.append(empty('No customs offices or skyhooks on record for this corporation.'));
     const regs = new Map();
     for (const o of rows) {
       const reg = o.region || 'Unknown region';
@@ -790,6 +797,7 @@ const pages = {
       out.append(section(null, h('h2', null, regLink(reg), ` · ${flat.length}`), table('owner-' + reg, [
         { label: 'System', cell: o => (o.first ? sysLink(o.system) : '') },
         { label: 'Planet', cell: o => String(o.planet) },
+        ...(hooks ? [{ label: 'What', cell: o => (o.skyhook ? 'Skyhook' : 'Customs office') }] : []),
         { label: 'Since', cell: o => timeEl(o.since) },
         { label: 'Last seen', cell: o => timeEl(o.seen_at) },
         { label: 'Reports', num: true, cell: o => agreeEl(o.agree) },
@@ -820,7 +828,7 @@ const pages = {
   async about() {
     const sec = (title, ...paras) => h('section', null, h('h2', null, title), paras.map(p => (typeof p === 'string' ? h('p', null, p) : p)));
     const out = h('div', { class: 'prose' }, h('div', { class: 'head' }, h('h1', null, 'About OpenEVE')),
-      sec('What this is', 'A public record of things players\u2019 programs read off their own EVE Online screens while they play: which structures and signatures are in a system, which wormholes join which systems, who owns the customs offices, how many pilots are in Local. Anyone can read it. Nobody types anything in.'),
+      sec('What this is', 'A public record of things players\u2019 programs read off their own EVE Online screens while they play: which structures and signatures are in a system, which wormholes join which systems, who owns the customs offices and skyhooks, how many pilots are in Local. Anyone can read it. Nobody types anything in.'),
       sec('What is collected', 'Only facts that are the same for every pilot in that system. Never pilot names (pilots in Local is a number), never chat, never what a player copies, never a route or a destination, never a character\u2019s name.',
         'A reporting program is known only by a random id it made for itself, stored here as a one-way hash.'),
       sec('How the program reads the game', 'From outside the client only: the log files EVE writes, and a picture of the game window read as text. It never reads the client\u2019s memory and never sends the client a key press or a click.'),
@@ -1042,7 +1050,7 @@ const parts = {
   async system(r) {
     const d = await getSystem(r.system);
     if (!d) return { node: empty(`No such system: ${r.system}`) };
-    const no = (d.offices || []).length, ns = (d.structures || []).length, n = (k, one) => `${fmt(k)} ${one}${k === 1 ? '' : 's'}`;
+    const nh = (d.offices || []).filter(o => o.skyhook).length, no = (d.offices || []).length - nh, ns = (d.structures || []).length, n = (k, one) => `${fmt(k)} ${one}${k === 1 ? '' : 's'}`;
     const head = sysHead(d, true);
     head.prepend(h('span', { class: 'live', title: 'Green: this panel is up to date. Amber: the record could not be reached just now.' }));
     const out = h('div', { class: 'syspart' }, head);
@@ -1052,7 +1060,7 @@ const parts = {
         ` · ${n(e.jumps ?? 0, 'jump')} · ${n(e.npc_kills ?? 0, 'NPC kill')}`));
     }
     const v = visits(d.system.name);
-    out.append(h('p', null, ns || no ? `${n(ns, 'structure')} · ${n(no, 'customs office')} on record` : 'no structures or customs offices on record yet',
+    out.append(h('p', null, ns || no || nh ? `${n(ns, 'structure')} · ${nh && !no ? n(nh, 'skyhook') : n(no, 'customs office') + (nh ? ' · ' + n(nh, 'skyhook') : '')} on record` : 'no structures, customs offices or skyhooks on record yet',
       d.wormhole ? ` · ${d.wormhole.title || ''}${d.wormhole.effect ? ', ' + d.wormhole.effect.name : ''}` : '',
       v ? [' · ', h('span', { title: `Counted on this computer only, never sent. First visit ${v.first}.` }, v.n > 1 ? `visit ${fmt(v.n)}` : 'first visit')] : null));
     const chips = gateChips(d.gates);
@@ -1062,7 +1070,7 @@ const parts = {
   async offices(r) {
     const d = await getSystem(r.system);
     if (!d) return { node: empty(`No such system: ${r.system}`) };
-    return { node: h('div', null, h('h2', null, `Customs offices · ${d.system.name}`), officesTable(d, true)) };
+    return { node: h('div', null, h('h2', null, `${officesTitle(d.offices)} · ${d.system.name}`), officesTable(d, true)) };
   },
   async structures(r) {
     const d = await getSystem(r.system);
